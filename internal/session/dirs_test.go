@@ -382,6 +382,11 @@ func TestPaneProjectFallsBackToWhereThePaneStarted(t *testing.T) {
 			t.Errorf("PaneProject(%q, %q) = %q, want %q", c.dir, c.start, got, c.want)
 		}
 	}
+	// When the start path also fell back to $HOME on a second relay, the
+	// handoff directory from the relay prompt still names the project.
+	if got := PaneProject(root, home, home, home, filepath.Join(root, "contellect-wt", "252")); got != "contellect" {
+		t.Errorf("second relay fallback: got %q, want contellect", got)
+	}
 	// With no projects root there is nothing to fall back to.
 	if got := PaneProject("", home, home, gone); got != "" {
 		t.Errorf("no root: %q", got)

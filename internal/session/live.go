@@ -82,6 +82,34 @@ func LiveKind(buttons []Custom, procs Procs, kind, start string, pid int) string
 	return MatchStartKind(buttons, kind, live)
 }
 
+// RelayDir returns the directory of the handoff file named on a relay
+// successor's command line, or "" when the pane was not raised by claude-relay
+// or its handoff sits in the shared corpus archive rather than a project tree.
+//
+// When a successor was started in $HOME because its predecessor's worktree had
+// been removed, its own successor inherits $HOME as both pane_current_path and
+// pane_start_path (`con-split@s8`, 2026-11-30). The handoff argument on the
+// agent's command line still points at the project's worktree.
+func RelayDir(procs Procs, pid int) string {
+	if pid <= 0 || procs == nil {
+		return ""
+	}
+	_, args := liveAgent(procs, pid)
+	for _, a := range args {
+		_, rest, ok := strings.Cut(a, "\n1. Прочитай хендоф целиком: ")
+		if !ok {
+			continue
+		}
+		line, _, _ := strings.Cut(rest, "\n")
+		path := strings.TrimSpace(line)
+		if !filepath.IsAbs(path) || strings.Contains(filepath.ToSlash(path), "/corpus/handoffs/") {
+			return ""
+		}
+		return filepath.Dir(path)
+	}
+	return ""
+}
+
 // Interpreters the walk looks through: a shell running a script, env setting a
 // variable, node running an agent written in JavaScript.
 var interpreters = map[string]bool{
@@ -93,29 +121,37 @@ var interpreters = map[string]bool{
 // a program that is not an agent (the agent itself behind a wrapper it has
 // already been read from, or a launcher nobody can see into).
 func liveStart(procs Procs, root int) string {
+	prog, args := liveAgent(procs, root)
+	if prog == "" {
+		return ""
+	}
+	return words(prog, args)
+}
+
+func liveAgent(procs Procs, root int) (string, []string) {
 	queue := []int{root}
 	for seen := 0; len(queue) > 0 && seen < 32; seen++ {
 		pid := queue[0]
 		queue = queue[1:]
-		cmd, descend := readProc(procs, pid)
-		if cmd != "" {
-			return cmd
+		prog, args, descend := readProc(procs, pid)
+		if prog != "" {
+			return prog, args
 		}
 		if descend {
 			queue = append(queue, procs.Children(pid)...)
 		}
 	}
-	return ""
+	return "", nil
 }
 
-// readProc reads one process: the agent command when it is an agent or the
-// wrapper of one, and whether its children are worth reading. Only shells are
-// looked through, so an agent's own tools (a `gemini-safe -p` for a second
-// opinion under a Claude session) never decide its tab.
-func readProc(procs Procs, pid int) (string, bool) {
+// readProc reads one process: the agent program and arguments when it is an
+// agent or the wrapper of one, and whether its children are worth reading.
+// Only shells are looked through, so an agent's own tools (a `gemini-safe -p`
+// for a second opinion under a Claude session) never decide its tab.
+func readProc(procs Procs, pid int) (string, []string, bool) {
 	argv := procs.Argv(pid)
 	if len(argv) == 0 {
-		return "", false
+		return "", nil, false
 	}
 	i, base := 0, ""
 	for i < len(argv) && interpreters[filepath.Base(argv[i])] {
@@ -127,7 +163,7 @@ func readProc(procs Procs, pid int) (string, bool) {
 				// A shell running a line: the pane's own `bash -c <start>`. The
 				// line has been read as the start command already; its children
 				// are what it started.
-				return "", true
+				return "", nil, true
 			}
 			if a == "-u" && base == "env" {
 				i += 2
@@ -141,7 +177,7 @@ func readProc(procs Procs, pid int) (string, bool) {
 		}
 	}
 	if i >= len(argv) {
-		return "", false
+		return "", nil, false
 	}
 	prog, args := argv[i], argv[i+1:]
 	if filepath.Base(prog) == "agent-run" {
@@ -150,19 +186,19 @@ func readProc(procs Procs, pid int) (string, bool) {
 		// project's own launcher) ends the walk with no answer.
 		ac := procs.Env(pid, "AGENT_COMMAND")
 		if ac == "" {
-			return words(prog, args), false
+			return prog, args, false
 		}
 		if normAgent(ac) != "" {
-			return words(ac, args), false
+			return ac, args, false
 		}
-		return "", false
+		return "", nil, false
 	}
 	if normAgent(prog) != "" {
-		return words(prog, args), false
+		return prog, args, false
 	}
 	// A shell script that is not an agent (claude-relay's own) is looked
 	// through; a program, node's included, is the end of the branch.
-	return "", i > 0 && base != "node" && base != "env"
+	return "", nil, i > 0 && base != "node" && base != "env"
 }
 
 // words joins argv into the space-separated form startAgent reads. A word it

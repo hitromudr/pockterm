@@ -137,3 +137,40 @@ func TestLiveKindDoesNotReadTheAgentsOwnTools(t *testing.T) {
 		t.Errorf("no pid: got %q", got)
 	}
 }
+
+func TestRelayDirReadsHandoffFromTheAgentPrompt(t *testing.T) {
+	// con-split on s8, 2026-11-30: a second relay after the first landed in
+	// $HOME leaves both pane_current_path and pane_start_path as /home/dms;
+	// only the handoff path in the relay prompt still names contellect-wt/252.
+	prompt := "[ЭСТАФЕТА: МЕЖСЕССИОННОЕ СООБЩЕНИЕ]\n" +
+		"1. Прочитай хендоф целиком: /home/dms/work/contellect-wt/252/HANDOFF-con-split-252.md\n" +
+		"2. Выполни `~/work/dotfiles/bin/claude-relay adopt`"
+	p := fakeProcs{
+		argv: map[int][]string{
+			10: {"bash", "/home/dms/.cache/claude-relay/ba04ffbf.sh"},
+			11: {"bash", "/usr/local/bin/claude-glm-safe", "--model", "glm-5.3", "--session-id", "ba04ffbf", prompt},
+			12: {"/home/dms/.local/bin/.claude-real", "--model", "glm-5.3", prompt},
+		},
+		kids: map[int][]int{10: {11}, 11: {12}},
+	}
+	if got := RelayDir(p, 10); got != "/home/dms/work/contellect-wt/252" {
+		t.Errorf("RelayDir = %q, want /home/dms/work/contellect-wt/252", got)
+	}
+	// A handoff stored in the shared corpus archive does not claim the tab for
+	// the corpus project.
+	corpus := "[ЭСТАФЕТА]\n1. Прочитай хендоф целиком: /home/dms/work/corpus/handoffs/s8/2026-11-30-devops.md\n2. adopt"
+	pCorpus := fakeProcs{
+		argv: map[int][]string{
+			10: {"bash", "/usr/local/bin/gemini-key-safe", "--yolo", corpus},
+		},
+	}
+	if got := RelayDir(pCorpus, 10); got != "" {
+		t.Errorf("corpus handoff: got %q, want empty", got)
+	}
+	if got := RelayDir(nil, 10); got != "" {
+		t.Errorf("nil procs: got %q", got)
+	}
+	if got := RelayDir(p, 0); got != "" {
+		t.Errorf("zero pid: got %q", got)
+	}
+}
