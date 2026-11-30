@@ -96,12 +96,16 @@ test('the drawer folds a project into the session named after it', () => {
   assert.deepEqual(rows[0].members, ['exante', 'xnt-lr-845', 'xnt-lr-tdebt-527']);
 });
 
-test('a project with no session named after it gets a head that is not a session', () => {
+test('a project with no session named after it is led by its first session', () => {
+  // anabasis@a6 held only anabasis-t-* and the drawer drew a head "4 вкладки"
+  // with no pencil and no cross (2026-11-30): the owner wants a tab there.
   const rows = groupRows([
     { name: 'one', dir: 'x' }, { name: 'other', dir: 'y' }, { name: 'two', dir: 'x/a' },
   ]);
-  assert.deepEqual(shown(rows), ['[x]', '  one', '  two', 'other']);
-  assert.equal(rows[0].s, undefined);
+  assert.deepEqual(shown(rows), ['[one]', '  two', 'other']);
+  assert.equal(rows[0].s.name, 'one');
+  assert.equal(rows[0].parent, 'x');
+  assert.ok(rows.every((r) => !r.head));
   assert.deepEqual(rows[0].members, ['one', 'two']);
   // The session named after it leads its rows even when it is not first.
   assert.deepEqual(shown(groupRows([{ name: 'x-1', dir: 'x' }, { name: 'x', dir: 'x' }])), ['[x]', '  x-1']);

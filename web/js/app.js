@@ -615,15 +615,11 @@ async function loadSessions() {
       '<p>Открой 📁 и выбери папку — сессия начнётся в ней и возьмёт её имя.</p>';
     return;
   }
-  // Folded by project when the strip is (#tab-groups): a head row named as the
-  // project, its sessions under it and collapsed into it until it is opened.
+  // Folded by project when the strip is (#tab-groups): a session leads the
+  // project's rows (groupRows), the others under it and collapsed into it until it is opened.
   lastSessions = sessions;
   const rows = tabGroups ? groupRows(sessions) : sessions.map((s) => ({ s, child: '' }));
   for (const row of rows) {
-    if (row.head) {
-      sessionList.appendChild(groupHeadRow(row.head, row.members));
-      continue;
-    }
     const s = row.s;
     const li = document.createElement('li');
     if (row.child) {
@@ -849,21 +845,6 @@ function foldInto(b, key, members) {
   line.appendChild(count);
 }
 
-function groupHeadRow(key, members) {
-  const li = document.createElement('li');
-  li.className = 'group-head';
-  const b = document.createElement('button');
-  b.className = 'session';
-  b.style.animationDelay = workingPhase(key);
-  b.innerHTML = '<span class="line"><span class="kind"></span>' +
-    `<span class="name">${escapeHtml(key)}</span></span>` +
-    '<span class="meta"></span><span class="bg"></span><span class="agents"></span>';
-  foldInto(b, key, members);
-  b.addEventListener('click', () => toggleGroup(key));
-  li.appendChild(b);
-  return li;
-}
-
 function paintFold(b, by) {
   const key = b.dataset.group;
   const members = b.dataset.members.split('\u0000');
@@ -872,16 +853,8 @@ function paintFold(b, by) {
   b.classList.toggle('open', open);
   b.querySelector('.chev').textContent = open ? '▾' : '▸';
   b.querySelector('.gcount').textContent = String(members.length);
-  const head = !b.dataset.session;
-  if (head) {
-    const pick = groupMember(members, key, groupPick(members));
-    const k = (pick && by.get(pick)?.kind) || groupKind(members, key);
-    b.querySelector('.kind').textContent = kindMark(k, kindButtons());
-    b.querySelector('.meta').textContent = tabsWord(members.length);
-  }
-  // Open, a session's row has already been painted as itself, and a head has
-  // nothing of its own to say.
-  if (open && !head) return;
+  // Open, the row has already been painted as the session it is.
+  if (open) return;
   const st = open ? '' : groupState(of);
   b.classList.toggle('working', st === 'working');
   b.classList.toggle('done', st === 'done');

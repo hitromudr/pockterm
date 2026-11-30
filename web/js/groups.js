@@ -102,16 +102,15 @@ export function stripSignature(sessions, grouped) {
 // проекта пусть будет отображаться а не вкладка", 2026-10-29), and where a session
 // is named after it — `exante` over the `xnt-lr-*` it starts, `anabasis` over
 // `anabasis-t-*` — that session *is* the row: a head named `anabasis` with a row
-// `anabasis` under it was one thing twice ("лишняя сущность"). Only a project
-// with no such session gets a head of its own, which is not a session. Either
-// stands where the first of the project stood. A numbered one (`contellect-2@s8`,
+// `anabasis` under it was one thing twice ("лишняя сущность"). A project with
+// no such session is led by its first session (2026-11-30; it had a head that
+// was not a session). The row stands where the first of the project stood. A numbered one (`contellect-2@s8`,
 // left once `contellect` was closed) is the project's session as well: without
 // it the drawer drew a head "7 вкладок" over it where `anabasis` had a row.
 //
 // Each row is one of:
 // - a session that stands alone — `s`, `child: ''`;
 // - a session that is its project's row — `s`, `parent` (the project), `members`;
-// - a head that is not a session — `head` (the project), `members`;
 // - a session under one of those — `s`, `child` (the project).
 // `members` is every session of the project, the row's own included: what the
 // collapsed row sums.
@@ -123,10 +122,13 @@ export function groupRows(sessions) {
       continue;
     }
     const members = it.sessions.map((s) => s.name);
-    const name = projectMember(members, it.key);
-    const own = name ? it.sessions.find((s) => s.name === name) : undefined;
-    if (own) rows.push({ s: own, child: '', parent: it.key, members });
-    else rows.push({ head: it.key, members });
+    // With no session named after the project the first one is the row: a head
+    // that is not a session had neither the pencil nor the cross (owner,
+    // 2026-11-30: «верхняя вкладка в группе это обычная вкладка с
+    // редактированием и крестом закрытия а не название группы»).
+    const name = projectMember(members, it.key) || members[0];
+    const own = it.sessions.find((s) => s.name === name);
+    rows.push({ s: own, child: '', parent: it.key, members });
     for (const s of it.sessions) {
       if (s !== own) rows.push({ s, child: it.key });
     }
