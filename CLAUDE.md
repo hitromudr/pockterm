@@ -204,22 +204,23 @@ holding it up). The signing key is the repo Actions secret `DEPLOY_HMAC_KEY` and
 `/etc/pockterm/deploy-hmac.key` on the host, and it exists because the drop directory is
 mounted into a job container while the runner serves other repositories too.
 
-**The RPi5 and ser8 run the same state of this repo** (owner's word, 2026-11-04). Since
-`/api/peers` one page lists both hosts' sessions and reads each host's API, so a host left on
-an older binary is half of the page drawing by other rules. A push to `main` is not done until
-ser8's checkout (`~/work/pockterm` there) is at `origin/main` with a clean tree and its
-`pockterm version` equals the RPi5's. ser8 installs by itself as well (devops's role, since
-2026-11-04): a timer builds `origin/main` every two minutes and installs it through
+**The RPi5, s8 (ser8) and a6 run the same state of this repo** (owner's word, 2026-11-04 for
+s8, 2026-11-30 for a6: «версии поктерма на а6 и малине должна обновляться вместе с с8»). Since
+`/api/peers` one page lists every host's sessions and reads each host's API, so a host left on
+an older binary is part of the page drawing by other rules. A push to `main` is not done until
+the checkouts on s8 and a6 (`~/work/pockterm` there) are at `origin/main` with a clean tree and
+their `pockterm version` equals the RPi5's. s8 and a6 install by themselves (devops's role,
+`pockterm-autobuild.timer`): it builds `origin/main` every two minutes and installs it through
 `pockterm-deploy`, rolling back on a failed start — so nothing is installed there by hand, and
 never with `sudo make install`, which under sudo takes root for the account and rewrites the
-unit and the env file. Work done on ser8 is pushed before the RPi5 builds on it, and the other way round.
+unit and the env file. Work done on one host is pushed before another builds on it.
 
 **The session buttons are one list for every host** (owner's word, 2026-11-04): a kind names
 a button by id and the "+" menu offers this host's list for a session on any host, so the page
 saves the list on every host that is up (`shareButtons`, js/hosts.js) and says which ones it
 missed.
 
-Those two install themselves. For everyone else there are releases:
+These three install themselves. For everyone else there are releases:
 `.github/workflows/release.yml` fires on a `v*` tag, runs `make release` (both architectures
 plus `SHA256SUMS`) and publishes them, and `deploy/install.sh` downloads one when no Go
 toolchain is present, refusing a binary whose checksum does not match. What else that

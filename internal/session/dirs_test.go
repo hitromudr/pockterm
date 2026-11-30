@@ -286,6 +286,13 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 		filepath.Join(root, "anabasis", ".git", "worktrees", "belt"),
 		filepath.Join(root, "ana-wt", "belt", "crates"),
 		filepath.Join(root, "plain"),
+		// A worktree removed under its pane: the folder stays, its .git is gone.
+		filepath.Join(root, "ana-wt", "landed", "crates"),
+		// A -wt folder whose worktrees name two repositories says nothing.
+		filepath.Join(root, "mix-wt", "a"),
+		filepath.Join(root, "mix-wt", "b"),
+		filepath.Join(root, "mix-wt", "gone"),
+		filepath.Join(root, "other", ".git", "worktrees", "b"),
 	} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -307,7 +314,20 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for name, gd := range map[string]string{
+		"a": "gitdir: ../../anabasis/.git/worktrees/belt\n",
+		"b": "gitdir: ../../other/.git/worktrees/b\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, "mix-wt", name, ".git"), []byte(gd), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	for _, c := range []struct{ dir, want string }{
+		{filepath.Join(root, "ana-wt", "landed"), "anabasis"},
+		{filepath.Join(root, "ana-wt", "landed", "crates"), "anabasis"},
+		{filepath.Join(root, "ana-wt"), ""},
+		{filepath.Join(root, "mix-wt", "gone"), ""},
 		{filepath.Join(root, "yarr-any-order"), "yarr"},
 		{filepath.Join(root, "yarr-any-order", "src"), "yarr"},
 		{filepath.Join(root, "ana-wt", "belt"), "anabasis"},

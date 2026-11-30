@@ -78,6 +78,9 @@ func ShortDir(root, home, dir string) string {
 func WorktreeProject(root, home, dir string) string {
 	main := worktreeMain(root, home, dir)
 	if main == "" {
+		main = siblingsMain(root, home, dir)
+	}
+	if main == "" {
 		return ""
 	}
 	proj := ShortDir(root, home, main)
@@ -136,6 +139,48 @@ func worktreeMain(root, home, dir string) string {
 		cur = parent
 	}
 	return ""
+}
+
+// siblingsMain answers for a pane left in a worktree that is gone: a land
+// removes the worktree under an agent still sitting in it, and the folder is
+// left empty or recreated without its .git file. Its tab then stood outside
+// the project's group (`ana-wt/gate-window-reaches-tab-node` on a6,
+// 2026-11-30). Only inside a `<x>-wt` folder at the top of root, which holds
+// one repository's worktrees by convention, and only when every sibling that
+// is still a worktree names the same repository — otherwise "".
+func siblingsMain(root, home, dir string) string {
+	if root == "" {
+		return ""
+	}
+	cleanRoot := filepath.Clean(root)
+	rel, err := filepath.Rel(cleanRoot, filepath.Clean(strings.TrimSpace(dir)))
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return ""
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || !strings.HasSuffix(parts[0], "-wt") {
+		return ""
+	}
+	box := filepath.Join(cleanRoot, parts[0])
+	entries, err := os.ReadDir(box)
+	if err != nil {
+		return ""
+	}
+	found := ""
+	for _, e := range entries {
+		if !e.IsDir() || e.Name() == parts[1] {
+			continue
+		}
+		m := worktreeMain(root, home, filepath.Join(box, e.Name()))
+		if m == "" {
+			continue
+		}
+		if found != "" && found != m {
+			return ""
+		}
+		found = m
+	}
+	return found
 }
 
 // Folders lists the directories a session can be started in: the immediate
