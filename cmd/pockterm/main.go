@@ -1098,7 +1098,7 @@ func sessionLister(cfg config.Config, buttons *session.Buttons) func() ([]tmuxcm
 		}
 		for i := range list {
 			list[i].Kind = session.LiveKind(btns, session.ProcFS{}, list[i].Kind, list[i].Start, list[i].PanePID)
-			list[i].Project = session.WorktreeProject(root, home, list[i].Dir)
+			list[i].Project = session.PaneProject(root, home, list[i].Dir, list[i].StartDir)
 			list[i].Dir = session.ShortDir(root, home, list[i].Dir)
 		}
 		return list, nil

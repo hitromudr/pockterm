@@ -343,3 +343,47 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestPaneProjectFallsBackToWhereThePaneStarted(t *testing.T) {
+	// A relay successor started with `-c "<root>/contellect-wt/219 (deleted)"`
+	// lands in $HOME, so its current directory says nothing; the start path
+	// still names the worktree folder, and its siblings name the repository.
+	home := t.TempDir()
+	root := filepath.Join(home, "work")
+	for _, d := range []string{
+		filepath.Join(root, "contellect", ".git", "worktrees", "audit"),
+		filepath.Join(root, "contellect-wt", "audit"),
+		filepath.Join(root, "pockterm", "web"),
+	} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "contellect-wt", "audit", ".git"),
+		[]byte("gitdir: ../../contellect/.git/worktrees/audit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(root, "contellect-wt", "219") + " (deleted)"
+	for _, c := range []struct{ dir, start, want string }{
+		// The case from the owner's strip.
+		{home, gone, "contellect"},
+		// A start inside a plain project: its short dir, whose first segment
+		// the page takes.
+		{home, filepath.Join(root, "pockterm", "web"), "pockterm/web"},
+		{"/tmp", filepath.Join(root, "pockterm"), "pockterm"},
+		// A pane that is inside the root answers for itself, wherever it began.
+		{filepath.Join(root, "pockterm"), gone, ""},
+		{filepath.Join(root, "contellect-wt", "audit"), filepath.Join(root, "pockterm"), "contellect"},
+		// A start outside the root is no better than the current directory.
+		{home, "/tmp", ""},
+		{home, "", ""},
+	} {
+		if got := PaneProject(root, home, c.dir, c.start); got != c.want {
+			t.Errorf("PaneProject(%q, %q) = %q, want %q", c.dir, c.start, got, c.want)
+		}
+	}
+	// With no projects root there is nothing to fall back to.
+	if got := PaneProject("", home, home, gone); got != "" {
+		t.Errorf("no root: %q", got)
+	}
+}

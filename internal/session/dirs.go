@@ -90,6 +90,43 @@ func WorktreeProject(root, home, dir string) string {
 	return proj
 }
 
+// PaneProject is the Project a session is sent with: WorktreeProject of the
+// pane's current directory, or — when that directory is outside the projects
+// root — of the directory the pane was started in, if that one is inside it.
+//
+// tmux reads the cwd of the pane's foreground process group leader, which is
+// the shell or the launcher script, not the agent under it. A relay successor
+// was started with `-c "<root>/contellect-wt/219 (deleted)"` — the path read
+// off /proc of its predecessor, whose worktree had been landed — and tmux,
+// finding no such folder, started the pane in $HOME. The agent went on working
+// in contellect-wt/241, and its tab `con-split@s8` stood outside contellect's
+// group with a dir of "~" (2026-11-30). Where the pane was started is the only
+// thing left that says which project it belongs to.
+func PaneProject(root, home, dir, start string) string {
+	if root == "" || underRoot(root, dir) {
+		return WorktreeProject(root, home, dir)
+	}
+	start = strings.TrimSuffix(strings.TrimSpace(start), " (deleted)")
+	if !underRoot(root, start) {
+		return WorktreeProject(root, home, dir)
+	}
+	if p := WorktreeProject(root, home, start); p != "" {
+		return p
+	}
+	return ShortDir(root, home, start)
+}
+
+// underRoot tells whether dir is the projects root or inside it.
+func underRoot(root, dir string) bool {
+	dir = strings.TrimSpace(dir)
+	if root == "" || dir == "" || !filepath.IsAbs(dir) {
+		return false
+	}
+	root = filepath.Clean(root)
+	dir = filepath.Clean(dir)
+	return dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
+}
+
 func worktreeMain(root, home, dir string) string {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
