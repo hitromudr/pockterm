@@ -92,8 +92,9 @@ func WorktreeProject(root, home, dir string) string {
 
 // PaneProject is the Project a session is sent with: WorktreeProject of the
 // pane's current directory, or — when that directory is outside the projects
-// root — of the first fallback directory (where the pane was started, or where
-// its relay handoff lives) that is inside it.
+// root — of the first fallback directory (where the pane was started, where
+// its relay handoff lives, or the project folder in root matching the
+// session's name prefix) that is inside it.
 //
 // tmux reads the cwd of the pane's foreground process group leader, which is
 // the shell or the launcher script, not the agent under it. A relay successor
@@ -102,10 +103,15 @@ func WorktreeProject(root, home, dir string) string {
 // finding no such folder, started the pane in $HOME. Its own successor then
 // inherited $HOME as both its current and its start directory, while the agent
 // went on working in contellect-wt/252 from the handoff on its command line
-// (`con-split@s8`, 2026-11-30).
+// (`con-split@s8`, 2026-11-30). And a task tab started in a scratch tree
+// outside root (`anabasis-t-newtask@s8` in /tmp/devtree, 2026-11-30) still
+// names its project in its prefix.
 func PaneProject(root, home, dir string, fallbacks ...string) string {
 	if root == "" || underRoot(root, dir) {
 		return WorktreeProject(root, home, dir)
+	}
+	if p := WorktreeProject(root, home, dir); p != "" {
+		return p
 	}
 	for _, fb := range fallbacks {
 		fb = strings.TrimSuffix(strings.TrimSpace(fb), " (deleted)")
@@ -117,7 +123,37 @@ func PaneProject(root, home, dir string, fallbacks ...string) string {
 		}
 		return ShortDir(root, home, fb)
 	}
-	return WorktreeProject(root, home, dir)
+	return ""
+}
+
+// NameDir returns the project directory in root that the session's name
+// starts with (<root>/<proj> for a session named <proj> or <proj>-…), or ""
+// when no folder in root matches.
+//
+// Only a fallback for PaneProject when the pane's current directory, start
+// directory and relay handoff are all outside the projects root: a pane
+// standing inside any project under root answers by its directory alone.
+func NameDir(root, name string) string {
+	root = strings.TrimSpace(root)
+	name = strings.TrimSpace(name)
+	if root == "" || name == "" {
+		return ""
+	}
+	root = filepath.Clean(root)
+	for s := name; s != ""; {
+		if dirNameOK.MatchString(s) && !strings.HasSuffix(s, "-wt") {
+			dir := filepath.Join(root, s)
+			if st, err := os.Stat(dir); err == nil && st.IsDir() {
+				return dir
+			}
+		}
+		i := strings.LastIndexByte(s, '-')
+		if i <= 0 {
+			break
+		}
+		s = s[:i]
+	}
+	return ""
 }
 
 // underRoot tells whether dir is the projects root or inside it.

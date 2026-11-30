@@ -387,6 +387,25 @@ func TestPaneProjectFallsBackToWhereThePaneStarted(t *testing.T) {
 	if got := PaneProject(root, home, home, home, filepath.Join(root, "contellect-wt", "252")); got != "contellect" {
 		t.Errorf("second relay fallback: got %q, want contellect", got)
 	}
+	// When the pane was started in /tmp/devtree with no handoff in the root
+	// (`anabasis-t-newtask@s8`, 2026-11-30), the session's name prefix still
+	// names the project folder in root — while a pane inside another project
+	// under root answers by its directory, not its name.
+	if err := os.MkdirAll(filepath.Join(root, "anabasis"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := PaneProject(root, home, "/tmp/devtree", "/tmp/devtree", "", NameDir(root, "anabasis-t-newtask")); got != "anabasis" {
+		t.Errorf("name fallback outside root: got %q, want anabasis", got)
+	}
+	if got := PaneProject(root, home, filepath.Join(root, "pockterm"), filepath.Join(root, "pockterm"), "", NameDir(root, "anabasis-t-newtask")); got != "" {
+		t.Errorf("pane inside another project under root: got %q, want empty", got)
+	}
+	if got := NameDir(root, "contellect-wt-1"); got != filepath.Join(root, "contellect") {
+		t.Errorf("NameDir skips -wt container: got %q", got)
+	}
+	if got := NameDir(root, "loose-tab"); got != "" {
+		t.Errorf("NameDir with no matching folder: got %q", got)
+	}
 	// With no projects root there is nothing to fall back to.
 	if got := PaneProject("", home, home, gone); got != "" {
 		t.Errorf("no root: %q", got)

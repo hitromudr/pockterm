@@ -1100,7 +1100,8 @@ func sessionLister(cfg config.Config, buttons *session.Buttons) func() ([]tmuxcm
 			procs := session.ProcFS{}
 			list[i].Kind = session.LiveKind(btns, procs, list[i].Kind, list[i].Start, list[i].PanePID)
 			list[i].Project = session.PaneProject(root, home, list[i].Dir, list[i].StartDir,
-				session.RelayDir(procs, list[i].PanePID))
+				session.RelayDir(procs, list[i].PanePID),
+				session.NameDir(root, list[i].Name))
 			list[i].Dir = session.ShortDir(root, home, list[i].Dir)
 		}
 		return list, nil
