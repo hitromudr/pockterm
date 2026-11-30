@@ -177,3 +177,21 @@ test('the grid is a set of single glyphs', () => {
     assert.doesNotMatch(m, /\s/);
   }
 });
+
+test('another host with no list of its own draws its tabs by this host\'s buttons', () => {
+  // a6 had no buttons.json (2026-11-30): its /api/presets answered the four
+  // defaults, so `custom:b15@a6` found nothing and the tab drew ⭐ instead of 🌊.
+  // The list is one for every host (owner's word, 2026-11-04), so this host's b15
+  // is what that tab was started by.
+  const here = [{ id: 'b15', label: '🌊 Claude DS (yolo)', cmd: 'x' }, { id: 'b7', label: 'Gemini 4 W (yolo)', cmd: 'g', mark: '✴️' }];
+  const a6 = [{ id: 'shell@a6', label: 'Shell', cmd: '' }];
+  const list = [...here, ...a6];
+  assert.equal(kindMark('custom:b15@a6', list), '🌊');
+  assert.equal(kindMark('custom:b7@a6', list), 'W✴️');
+  assert.equal(kindName('custom:b15@a6', list), 'Claude DS (yolo)');
+  // The host's own button still wins over this host's one under the same id.
+  const own = [...list, { id: 'b15@a6', label: '🐍 py', cmd: 'python3' }];
+  assert.equal(kindMark('custom:b15@a6', own), '🐍');
+  // Another peer's b15 is not this host's list and says nothing about a6.
+  assert.equal(kindMark('custom:b15@a6', [{ id: 'b15@s8', label: '🐍 py', cmd: 'p' }]), CUSTOM_MARK);
+});

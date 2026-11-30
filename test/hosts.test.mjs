@@ -242,8 +242,10 @@ test("another host's custom button is looked up on that host", async () => {
   // /api/presets failed on wake), ser8's `yolo` session still draws ser8's `W❄️`.
   assert.equal(kindMark(sessions[2].kind, all), 'W❄️');
   assert.equal(kindName(sessions[2].kind, all), 'Claude W (yolo)');
-  // Before ser8's list has come: the shared star for custom, stock mark for built-in.
-  assert.equal(kindMark(sessions[1].kind, mine), '⭐');
+  // Before ser8's list has come, or when ser8 keeps none: the list is one for
+  // every host, so this host's b1 draws it (2026-11-30, a6 drew ⭐ for all);
+  // a built-in keeps its stock mark.
+  assert.equal(kindMark(sessions[1].kind, mine), '☀️');
   assert.equal(kindMark(sessions[2].kind, mine), '⚡');
 });
 

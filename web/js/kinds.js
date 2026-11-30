@@ -113,7 +113,12 @@ function findButton(list, id) {
   const exact = list.find((x) => x.id === id);
   if (exact) return exact;
   const bare = bareId(id);
-  return BUILTIN[bare] ? list.find((x) => bareId(x.id) === bare) : undefined;
+  if (BUILTIN[bare]) return list.find((x) => bareId(x.id) === bare);
+  // Another host's custom button it does not list itself: the list is one for
+  // every host (owner's word, 2026-11-04), so this host's button under the same
+  // id is the one that started it. a6 answered with the four defaults only and
+  // drew ⭐ for every tab (2026-11-30). Never another peer's: that says nothing.
+  return bare !== id ? list.find((x) => x.id === bare) : undefined;
 }
 
 // kindMark(kind, buttons) → the glyph for a tab, or '' when there is nothing to
@@ -163,7 +168,7 @@ export function kindName(kind, buttons) {
   if (!kind) return '';
   const id = customId(kind);
   if (id) {
-    const b = (buttons || []).find((x) => x.id === id);
+    const b = findButton(buttons || [], id);
     return b ? labelBody(b.label) : '';
   }
   // The list first: a default can be renamed, and then that is what it is called
