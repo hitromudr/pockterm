@@ -5284,9 +5284,27 @@ describe('the answer buttons and the pane they are read from', () => {
     // stays up. A row of buttons that all looked like answers would say the tap
     // had answered the question.
     assert.deepEqual(
-      await page.locator('#answers button:not(.esc)').allTextContents(),
+      await page.locator('#answers button:not(.esc) .label').allTextContents(),
       ['1 · ☐ Раз', '2 · ☑ Два'],
     );
+    // And what an option says under itself is on its button, whole. The row is
+    // drawn over the very lines the descriptions are on, so a button with the
+    // label alone sent the owner scrolling back until the row went away, to read
+    // and come down again (reported 2026-12-01).
+    //
+    // Twice over, because the pane is `cat` behind a terminal that echoes: every
+    // line sent is on screen once as typed and once as read back, so the menu
+    // found is the run from the second `1.` and both copies of the line under it
+    // are its description.
+    const once = 'Описание первого пункта, у той же колонки.';
+    assert.deepEqual(
+      await page.locator('#answers button:not(.esc)').evaluateAll(
+        (bs) => bs.map((b) => b.querySelector('.desc')?.textContent ?? null)),
+      [`${once} ${once}`, null],
+    );
+    const desc = page.locator('#answers button .desc').first();
+    const fits = await desc.evaluate((e) => e.scrollWidth <= e.clientWidth);
+    assert.ok(fits, 'the description is cut rather than wrapped');
   });
 
   test('the pager stands clear of the row instead of sitting on it', async () => {

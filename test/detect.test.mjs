@@ -59,6 +59,17 @@ for (const c of fixtures.cases) {
       c.expect.submit === undefined ? null : c.expect.submit,
       'the row that ends a question taking several answers',
     );
+    // And what each option says under itself. The row of buttons is drawn over
+    // the pane's last rows — over these very lines — so a button carrying only
+    // the label left the owner scrolling back to read what it meant. Absent from
+    // a screen where no option has any, which is the claim on those: a permission
+    // prompt, a Gemini menu and a two-column menu's wrapped label are not
+    // descriptions.
+    assert.deepEqual(
+      got.options.map((o) => o.desc ?? null),
+      c.expect.desc === undefined ? got.options.map(() => null) : c.expect.desc,
+      'the description under each option',
+    );
   });
 }
 

@@ -1841,13 +1841,21 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
   padding: 12px 10px;
   font-size: 15px;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: #0b0e14;
   background: var(--accent);
   border: none;
   border-radius: 8px;
+}
+/* The whole text, wrapped, label and description alike: the row covers the lines
+   the menu says them on, so whatever a button cuts off is a trip back up the pane
+   to read it. The description is quieter than the label, to read as one answer. */
+#answers button .label,
+#answers button .desc { display: block; overflow-wrap: anywhere; }
+#answers button .desc {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.3;
+  opacity: 0.78;
 }
 /* The menu's own text field, offered as an option. Not an answer, so not drawn as
    one: pressing it walks the pointer there and hands over the keyboard, and an

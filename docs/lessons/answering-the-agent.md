@@ -435,3 +435,22 @@ Recognised by the footer (`to reset, Tab to change focus`, `navigate: 'scope'` i
 focus to `> Settings` and dismisses the numbered scope buttons; `settingsScrollKeys` sends
 `\t` when focus is in `> Apply To` and `\x1b[A`/`\x1b[B` otherwise; and `#answers` only
 claims touch/wheel scrolling for itself when `scrollHeight > clientHeight`.
+
+## The button carries the option's description, whole (2026-12-01)
+
+The row is drawn over the pane's last rows, and on an `AskUserQuestion` those rows are the
+descriptions under its options. With only the labels on the buttons the owner scrolled the
+pane back until the row went away, read, and came down again to answer — reported off a
+four-option question with several answers (`paste-20261201-211445-913668171.png`).
+
+`describe` in `web/js/detect.js` takes the lines under each option into `desc`. Above the
+last option nothing new is decided: `continues` already made those lines the option's own.
+Under the last one only shape bounds it — the indentation rule `continues` uses (flush on a
+checkbox list), and a blank line, a rule, the footer, another number or the submit row ends
+it. The field (`Type something.`) has none, which is also what keeps the `Submit` under it
+out. A two-column menu is skipped: the lines under its numbers are the label wrapping, and
+`widen` has already read them. The expectations are `expect.desc` in the shared fixtures,
+JS-only like `navigate`.
+
+The button wraps the label and the description rather than cutting them with an ellipsis:
+a truncated description is the same trip back up the pane.

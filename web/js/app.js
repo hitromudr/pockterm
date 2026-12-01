@@ -7341,7 +7341,21 @@ function renderAnswers() {
     // look like answers would say the tap had answered the question, and what it
     // actually did is one tick out of several.
     const box = o.checked === undefined ? '' : (o.checked ? '☑ ' : '☐ ');
-    b.textContent = `${o.key} · ${box}${o.label}`;
+    // The label and, under it, what the option says about itself. The row is
+    // drawn over the pane's last rows, which is where those descriptions are, so
+    // a button with the label alone sent the owner scrolling back until the row
+    // went away to read them (reported 2026-12-01). The whole text, wrapped: a
+    // truncated description is the same trip back up.
+    const head = document.createElement('span');
+    head.className = 'label';
+    head.textContent = `${o.key} · ${box}${o.label}`;
+    b.appendChild(head);
+    if (o.desc) {
+      const d = document.createElement('span');
+      d.className = 'desc';
+      d.textContent = o.desc;
+      b.appendChild(d);
+    }
     // Not drawn as an answer, because it is not one: it opens the menu's field
     // and the answer is then typed. Its own words say so — "Type something." is
     // the placeholder the widget put there — and the outline is what keeps a

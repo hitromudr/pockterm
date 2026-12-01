@@ -479,7 +479,52 @@ function widen(rows, best) {
   return tail;
 }
 
-// detectQuestion(lines) → { prompt, options: [{key,label}], cursor, navigate,
+// How far below the last option its description may run. Above the last one the
+// next option is where it stops; below it, only the shape of the lines does.
+const DESC_REACH = 8;
+
+// The words under each option, joined into one line, as `desc` on the option.
+//
+// AskUserQuestion draws a description under every answer, and the row of buttons
+// is drawn over the pane's last rows — over exactly those descriptions. With only
+// the labels on the buttons the owner had to scroll the pane back until the row
+// went away, read, and scroll down again to answer: reported 2026-12-01 off a
+// four-option question with several answers.
+//
+// Everything between two options already belongs to the first one — `continues`
+// is what made them one run — so above the last option the lines are taken as
+// they are, blank ones skipped. Below the last one nothing bounds it but shape:
+// the same indentation rule, and a blank line, a rule, the footer, another number
+// or the submit row ends it. The field (`Type something.`) carries none, and on a
+// question with several answers the submit row sits right under it.
+//
+// Not read on a two-column menu: there the lines under a number are its label
+// wrapping, and `widen` has already taken them into the label.
+function describe(rows, best) {
+  const boxes = best.opts.some((o) => o.checked !== undefined);
+  for (let j = 0; j < best.at.length; j++) {
+    const o = best.opts[j];
+    if (o.input) continue;
+    const last = j === best.at.length - 1;
+    const stop = last ? Math.min(rows.length, best.at[j] + 1 + DESC_REACH) : best.at[j + 1];
+    const parts = [];
+    for (let k = best.at[j] + 1; k < stop; k++) {
+      if (RULE.test(rows[k]) || NAVIGATION.test(rows[k])) break;
+      const text = boxGlyphs(label(rows[k]));
+      if (!text) { if (last) break; continue; }
+      if (last) {
+        if (OPTION.test(rows[k]) || (boxes && SUBMIT.test(text))) break;
+        const flush = o.checked !== undefined;
+        const at = indentOf(rows[k]);
+        if (flush ? at < best.indent : at <= best.indent) break;
+      }
+      parts.push(text);
+    }
+    if (parts.length) o.desc = parts.join(' ');
+  }
+}
+
+// detectQuestion(lines) → { prompt, options: [{key,label,desc?}], cursor, navigate,
 // submit } | null.
 // A menu is a run of lines numbered 1,2,3,… in order that carries TUI chrome,
 // with nothing between them but each option's own continuation. The lowest such
@@ -590,6 +635,7 @@ export function detectQuestion(lines) {
   // its labels wrap, its pointer is not on the line its number is, and where the
   // list ends is further down than the numbers say.
   const tail = pcol < 0 ? best.last : widen(rows, best);
+  if (pcol < 0) describe(rows, best);
 
   // Prompt: nearest non-empty line just above the first option.
   let prompt = '';
