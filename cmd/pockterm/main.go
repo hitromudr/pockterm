@@ -1096,9 +1096,29 @@ func sessionLister(cfg config.Config, buttons *session.Buttons) func() ([]tmuxcm
 		if buttons != nil {
 			btns = buttons.List()
 		}
+		// Every pane, for the sessions with more than one window: an agent can
+		// stand behind the active one (see session.SessionKind). One call for
+		// the whole list, and none when no session has a second window.
+		var panes map[string][]tmuxcmd.Pane
+		for _, s := range list {
+			if s.Windows > 1 {
+				argv := tmuxcmd.ListPanes()
+				out, _ := exec.Command(argv[0], argv[1:]...).Output()
+				panes = tmuxcmd.ParsePanes(string(out))
+				break
+			}
+		}
 		for i := range list {
 			procs := session.ProcFS{}
-			list[i].Kind = session.LiveKind(btns, procs, list[i].Kind, list[i].Start, list[i].PanePID)
+			if ps := panes[list[i].Name]; len(ps) > 1 {
+				sp := make([]session.Pane, len(ps))
+				for j, p := range ps {
+					sp[j] = session.Pane{Start: p.Start, PID: p.PID}
+				}
+				list[i].Kind = session.SessionKind(btns, procs, list[i].Kind, sp)
+			} else {
+				list[i].Kind = session.LiveKind(btns, procs, list[i].Kind, list[i].Start, list[i].PanePID)
+			}
 			list[i].Project = session.PaneProject(root, home, list[i].Dir, list[i].StartDir,
 				session.RelayDir(procs, list[i].PanePID),
 				session.NameDir(root, list[i].Name))

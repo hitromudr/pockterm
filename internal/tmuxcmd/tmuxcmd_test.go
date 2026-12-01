@@ -504,3 +504,21 @@ func TestParseSessionsReadsThePanePid(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestParsePanesPutsTheActivePaneFirst(t *testing.T) {
+	out := "con-clean\t01\t10\t\"exec bash /x.sh\"\n" +
+		"con-clean\t11\t20\t\n" +
+		"natal\t11\t30\tzsh\ta\n" +
+		"broken\n"
+	by := ParsePanes(out)
+	c := by["con-clean"]
+	if len(c) != 2 || c[0].PID != 20 || !c[0].Active || c[1].PID != 10 || c[1].Start != `"exec bash /x.sh"` {
+		t.Fatalf("con-clean: %+v", c)
+	}
+	if n := by["natal"]; len(n) != 1 || n[0].Start != "zsh\ta" {
+		t.Fatalf("natal: %+v", n)
+	}
+	if _, ok := by["broken"]; ok {
+		t.Fatal("a malformed line became a pane")
+	}
+}

@@ -123,6 +123,46 @@ func ListSessions() []string {
 	return []string{"tmux", "list-sessions", "-F", listFormat}
 }
 
+// ListPanes is the argv listing every pane of every session, the active pane
+// of the active window first within a session, in the order ParsePanes reads.
+// list-sessions reports the active pane alone, and an agent can stand in a
+// window that is not the active one.
+func ListPanes() []string {
+	return []string{"tmux", "list-panes", "-a", "-F",
+		"#{session_name}\t#{window_active}#{pane_active}\t#{pane_pid}\t#{pane_start_command}"}
+}
+
+// Pane is one line of ListPanes.
+type Pane struct {
+	Session string
+	Active  bool
+	PID     int
+	Start   string
+}
+
+// ParsePanes turns ListPanes output into panes grouped by session, the active
+// pane first and the rest in tmux's order.
+func ParsePanes(out string) map[string][]Pane {
+	by := map[string][]Pane{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) < 3 || f[0] == "" {
+			continue
+		}
+		pid, _ := strconv.Atoi(f[2])
+		p := Pane{Session: f[0], Active: f[1] == "11", PID: pid}
+		if len(f) > 3 {
+			p.Start = strings.Join(f[3:], "\t")
+		}
+		if p.Active {
+			by[p.Session] = append([]Pane{p}, by[p.Session]...)
+		} else {
+			by[p.Session] = append(by[p.Session], p)
+		}
+	}
+	return by
+}
+
 // ParseSessions turns ListSessions output into Session values. Blank and
 // malformed lines are skipped so a partial line never aborts the list.
 func ParseSessions(out string) []Session {

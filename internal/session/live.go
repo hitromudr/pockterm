@@ -82,6 +82,50 @@ func LiveKind(buttons []Custom, procs Procs, kind, start string, pid int) string
 	return MatchStartKind(buttons, kind, live)
 }
 
+// Pane is one pane of a session as SessionKind reads it: what it was started
+// with and the pid tmux started it as.
+type Pane struct {
+	Start string
+	PID   int
+}
+
+// SessionKind is LiveKind over every pane of a session, the active one first.
+//
+// list-sessions reports the active pane only, and an agent opens windows of its
+// own: con-clean on s8, 2026-12-01, had claude-glm-safe in window 0 and a zsh
+// running a bench script in window 1, the active one — read off that zsh the
+// session was a bare `custom` and its tab carried no mark at all. The tab is the
+// session, and what runs in it is the agent wherever its window stands. The
+// active pane still decides when an agent runs there.
+func SessionKind(buttons []Custom, procs Procs, kind string, panes []Pane) string {
+	if len(panes) == 0 {
+		return kind
+	}
+	for _, p := range panes {
+		if s := paneAgentStart(procs, p); s != "" {
+			return MatchStartKind(buttons, kind, s)
+		}
+	}
+	return LiveKind(buttons, procs, kind, panes[0].Start, panes[0].PID)
+}
+
+// paneAgentStart is the start command an agent is read from in a pane — its own
+// when that names one, else the command line of what runs in it — or "" when no
+// agent can be seen in it.
+func paneAgentStart(procs Procs, p Pane) string {
+	if a, _, _ := startAgent(p.Start); a != "" {
+		return p.Start
+	}
+	if p.PID <= 0 || procs == nil {
+		return ""
+	}
+	live := liveStart(procs, p.PID)
+	if a, _, _ := startAgent(live); a != "" {
+		return live
+	}
+	return ""
+}
+
 // RelayDir returns the directory of the handoff file named on a relay
 // successor's command line, or "" when the pane was not raised by claude-relay
 // or its handoff sits in the shared corpus archive rather than a project tree.

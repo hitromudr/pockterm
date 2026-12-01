@@ -174,3 +174,40 @@ func TestRelayDirReadsHandoffFromTheAgentPrompt(t *testing.T) {
 		t.Errorf("zero pid: got %q", got)
 	}
 }
+
+func TestSessionKindFindsTheAgentInAnotherWindow(t *testing.T) {
+	// con-clean on s8, 2026-12-01: the agent in window 0, a zsh running a bench
+	// script in window 1, which was the active one. The tab carried no mark.
+	p := fakeProcs{
+		argv: map[int][]string{
+			10: {"bash", "/home/dms/.cache/claude-relay/9642d9f3.sh"},
+			11: {"bash", "/usr/local/bin/claude-glm-safe", "--model", "glm-5.3", "--dangerously-skip-permissions", "--session-id", "9642"},
+			12: {"/home/dms/.local/bin/.claude-real", "--model", "glm-5.3"},
+			20: {"zsh", "-l"},
+			21: {"bash", "/home/dms/.cache/contellect/run287.sh"},
+			22: {"/home/dms/work/contellect/.venv/bin/python", "bench/run_ana_hunt_287.py"},
+		},
+		kids: map[int][]int{10: {11}, 11: {12}, 20: {21}, 21: {22}},
+	}
+	active := Pane{Start: "", PID: 20}
+	agent := Pane{Start: relayStart, PID: 10}
+	if got := SessionKind(liveButtons, p, "custom", []Pane{active, agent}); got != "custom:b11" {
+		t.Errorf("agent in a window behind a shell: got %q, want custom:b11", got)
+	}
+	// One pane, the shell: nothing to read, the stamp stands.
+	if got := SessionKind(liveButtons, p, "custom", []Pane{active}); got != "custom" {
+		t.Errorf("shell alone: got %q, want custom", got)
+	}
+	// An agent in the active pane decides, whatever runs behind it.
+	g := p
+	g.argv = map[int][]string{}
+	for k, v := range p.argv {
+		g.argv[k] = v
+	}
+	g.argv[30] = []string{"bash", "/usr/local/bin/gemini-key-safe", "--yolo", "-m", "gemini-4-argon"}
+	g.argv[31] = []string{"/home/dms/.local/share/node/v24/bin/node", "/home/dms/.local/libexec/gemini/gemini", "--yolo"}
+	g.kids = map[int][]int{10: {11}, 11: {12}, 20: {21}, 21: {22}, 30: {31}}
+	if got := SessionKind(liveButtons, g, "custom", []Pane{{PID: 30}, agent}); got != "custom:b7" {
+		t.Errorf("gemini active, glm behind: got %q, want custom:b7", got)
+	}
+}
