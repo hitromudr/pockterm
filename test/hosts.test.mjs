@@ -174,7 +174,7 @@ test('a strip dragged across hosts keeps global positions across hosts', () => {
     'anabasis', 'anabasis-t-1', 'contellect@ser8', 'yarr@ser8', 'exante', 'xnt-lr',
   ]);
   assert.deepEqual(groupSessions(sessions).map((it) => it.key || it.sessions[0].name), [
-    'anabasis', 'contellect@ser8', 'yarr@ser8', 'exante',
+    'anabasis', 'contellect', 'yarr', 'exante',
   ]);
 });
 
@@ -198,9 +198,10 @@ test('sharePush arms only peers that accept the subscription with the same VAPID
   assert.deepEqual(res, { armed: ['ser8'], behind: ['otherKey', 'off'] });
 });
 
-test('a project on another host is a group of its own', () => {
-  assert.equal(projectOf({ dir: 'pockterm/web', host: 'ser8' }), 'pockterm@ser8');
-  assert.equal(projectOf({ dir: 'pockterm-wt/multi-host', host: 'ser8' }), 'pockterm@ser8');
+test('a project on another host joins the same group', () => {
+  // Owner, 2026-12-01: «группируем вкладки одного проекта на разных машинах».
+  assert.equal(projectOf({ dir: 'pockterm/web', host: 'ser8' }), 'pockterm');
+  assert.equal(projectOf({ dir: 'pockterm-wt/multi-host', host: 'ser8' }), 'pockterm');
   assert.equal(projectOf({ dir: 'pockterm/web' }), 'pockterm');
   assert.equal(projectOf({ dir: '', host: 'ser8' }), '');
   const items = groupSessions([
@@ -209,7 +210,7 @@ test('a project on another host is a group of its own', () => {
     { name: 'c', dir: 'pockterm/web' },
   ]);
   assert.deepEqual(items.map((it) => [it.key, it.sessions.map((s) => s.name)]),
-    [['pockterm', ['a', 'c']], ['pockterm@ser8', ['b@ser8']]]);
+    [['pockterm', ['a', 'b@ser8', 'c']]]);
 });
 
 // A tab opened on ser8 by ser8's button b1 was drawn with the mark of this host's

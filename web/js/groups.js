@@ -20,12 +20,16 @@
 // the folder name alone cannot name `yarr` or `anabasis`.
 //
 // A session of another host (`host`, see js/hosts.js) is in that host's copy of
-// the project, so its group carries the host the way its name does: `pockterm`
-// here and `pockterm@ser8` there are two working copies, and one tab standing
-// for both would switch machines under a tap that meant to switch sessions.
+// the project, and it is the same project: `anabasis` here, `anabasis-t-dock@s8`
+// and `anabasis@a6` are one group (owner, 2026-12-01: «группируем вкладки одного
+// проекта на разных машинах»; until then each host had a group of its own, and
+// the strip carried three anabasis tabs). The rows in the list keep `@host`, so
+// which machine a tap goes to is still said. Home and absolute paths are not
+// projects — `~` here and `~` on s8 have nothing in common — so they keep the host.
 export function projectOf(s) {
   const key = dirProject((s && (s.project || s.dir)) || '');
-  return key && s.host ? `${key}@${s.host}` : key;
+  if (!key || !s.host) return key;
+  return key.startsWith('~') || key.startsWith('/') ? `${key}@${s.host}` : key;
 }
 
 function dirProject(dir) {
@@ -88,10 +92,17 @@ export function groupBackground(sessions) {
 // rather than repainted. Names alone while the tabs stand apart, and the groups
 // as well when they are folded — a session moving into a project is a tab that
 // disappears.
+//
+// Folded, the names are taken in the order the strip draws them — a group's
+// tabs together where the first of them stands. A group across hosts gathers
+// tabs that need not stand together in the merged list (each host keeps its own
+// order, see mergeLists), and the same folded row is the same strip whichever
+// way they arrive: comparing the raw order rebuilt it for nothing.
 export function stripSignature(sessions, grouped) {
-  const names = sessions.map((s) => s.name).join('\u0000');
-  if (!grouped) return names;
-  const shape = groupSessions(sessions)
+  if (!grouped) return sessions.map((s) => s.name).join('\u0000');
+  const items = groupSessions(sessions);
+  const names = items.flatMap((it) => it.sessions.map((s) => s.name)).join('\u0000');
+  const shape = items
     .map((it) => (it.group ? `${it.key}\u0002${it.sessions.length}` : ''))
     .join('\u0003');
   return `${names}\u0001${shape}`;
@@ -147,7 +158,9 @@ export function groupMember(members, key, picked) {
 }
 
 // projectMember(members, key) → the session named after the project: the exact
-// name first, else a numbered one (`contellect-2@s8`); '' when there is none.
+// name first, this host's before another's (`contellect`, then `contellect@s8`),
+// else a numbered one (`contellect-2@s8`); '' when there is none. A key that
+// carries a host (`~/notes@s8`, see projectOf) matches on that host alone.
 export function projectMember(members, key) {
   if (!members || !members.length) return '';
   const base = String(key || '').split('/').pop();
@@ -156,8 +169,9 @@ export function projectMember(members, key) {
   if (exact) return exact;
   const at = base.lastIndexOf('@');
   const proj = at > 0 ? base.slice(0, at) : base;
-  const host = at > 0 ? base.slice(at) : '';
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const num = new RegExp(`^${esc(proj)}-\\d+${esc(host)}$`);
-  return members.find((n) => num.test(n)) || '';
+  const host = at > 0 ? esc(base.slice(at)) : '(?:@[^@]+)?';
+  const named = new RegExp(`^${esc(proj)}${host}$`);
+  const num = new RegExp(`^${esc(proj)}-\\d+${host}$`);
+  return members.find((n) => named.test(n)) || members.find((n) => num.test(n)) || '';
 }

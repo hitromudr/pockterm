@@ -686,6 +686,18 @@ the bottom, down from one at the top — where a row switches.
   `project` (`session.WorktreeProject`) while keeping `dir` as the worktree's own
   path for the drawer's subtitle; a trailing `-wt` on the first segment is also
   stripped as a fallback. A session the server gives no `dir` for stands alone.
+  **One project on several hosts is one group** (owner, 2026-12-01: «группируем
+  вкладки одного проекта на разных машинах»). Until then the key carried the host
+  (`anabasis@s8`), on the argument that two working copies are two things and one
+  tab would switch machines under a tap meant to switch sessions; the strip then held
+  an anabasis tab per machine. The rows of the list keep `name@host`, which is where
+  the machine is still said. `~` and absolute paths keep the host: they are not
+  projects, and `~` here has nothing to do with `~` on s8. The row led by the session
+  named after the project takes this host's copy first, then the exact name on any
+  host, then a numbered one (`projectMember`). A group across hosts gathers tabs
+  that need not stand together in the merged list, so `stripSignature` compares the
+  names in the order the folded strip draws them, not the order they arrive in — the
+  same folded row must not be rebuilt under a finger.
   A session that `cd`s into another project moves to that group on the next poll —
   `dir` is where the pane is now, which is the fact the drawer's rows already show.
 - **A project with one session is a plain tab.** A group of one would be a tap that

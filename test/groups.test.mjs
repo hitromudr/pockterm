@@ -12,7 +12,14 @@ test('the project is the first segment of where the pane is', () => {
   assert.equal(projectOf({ dir: '~/contellect-wt/repo-layers' }), '~/contellect');
   assert.equal(projectOf({ dir: 'yarr-any-order', project: 'yarr' }), 'yarr');
   assert.equal(projectOf({ dir: 'ana-wt/belt', project: 'anabasis' }), 'anabasis');
-  assert.equal(projectOf({ dir: 'yarr-any-order', project: 'yarr', host: 'ser8' }), 'yarr@ser8');
+  // A project folder is the same project on every host (owner, 2026-12-01:
+  // «группируем вкладки одного проекта на разных машинах»); home and absolute
+  // paths are not projects, so they stay apart per host.
+  assert.equal(projectOf({ dir: 'yarr-any-order', project: 'yarr', host: 'ser8' }), 'yarr');
+  assert.equal(projectOf({ dir: 'anabasis/src', host: 's8' }), 'anabasis');
+  assert.equal(projectOf({ dir: '~/notes/x', host: 's8' }), '~/notes@s8');
+  assert.equal(projectOf({ dir: '~', host: 's8' }), '~@s8');
+  assert.equal(projectOf({ dir: '/tmp/a', host: 's8' }), '/tmp/a@s8');
   assert.equal(projectOf({ dir: '~/notes/x' }), '~/notes');
   assert.equal(projectOf({ dir: '~' }), '~');
   // Absolute is kept whole: a first segment would make one group of all of /tmp.
@@ -120,7 +127,7 @@ test('a numbered session named after the project is its row, as the exact name i
     { name: 'con-audit@s8', dir: 'contellect-wt/audit', host: 's8' },
   ]);
   assert.deepEqual(shown(rows), ['[contellect-2@s8]', '  con-glm@s8', '  con-audit@s8']);
-  assert.equal(rows[0].parent, 'contellect@s8');
+  assert.equal(rows[0].parent, 'contellect');
   assert.deepEqual(rows[0].members, ['con-glm@s8', 'contellect-2@s8', 'con-audit@s8']);
   // The exact name wins over a numbered one.
   assert.deepEqual(shown(groupRows([{ name: 'x-2', dir: 'x' }, { name: 'x', dir: 'x' }])), ['[x]', '  x-2']);
@@ -130,8 +137,60 @@ test('a group wears the mark of its chosen tab, its project tab (numbered includ
   const members = ['con-audit@s8', 'con-bench@s8', 'con-clean@s8', 'con-split@s8', 'contellect-2@s8'];
   // Nothing visited yet, and contellect was closed leaving contellect-2@s8 beside
   // the con-* workers: contellect-2@s8 is the project's own session.
-  assert.equal(groupMember(members, 'contellect@s8', ''), 'contellect-2@s8');
-  assert.equal(groupMember(members, 'contellect@s8', 'con-bench@s8'), 'con-bench@s8');
+  assert.equal(groupMember(members, 'contellect', ''), 'contellect-2@s8');
+  assert.equal(groupMember(members, 'contellect', 'con-bench@s8'), 'con-bench@s8');
   assert.equal(groupMember(['alpha-2', 'alpha', 'xnt-1'], 'alpha', ''), 'alpha');
   assert.equal(groupMember(['xnt-1', 'xnt-2'], 'exante', ''), 'xnt-1');
+});
+
+// The owner's strip on 2026-12-01: anabasis tabs on this host, on s8 and on a6
+// stood as three folded tabs, contellect on two. One project, one tab.
+const fleet = [
+  { name: 'anabasis-t-gate', dir: 'ana-wt/gate', project: 'anabasis' },
+  { name: 'pockterm', dir: 'pockterm' },
+  { name: 'contellect@s8', dir: 'contellect', host: 's8' },
+  { name: 'anabasis-t-dock@s8', dir: 'anabasis', host: 's8' },
+  { name: 'con-audit@s8', dir: 'contellect-wt/audit', host: 's8' },
+  { name: 'anabasis@a6', dir: 'anabasis', host: 'a6' },
+  { name: 'notes@s8', dir: '~/notes', host: 's8' },
+  { name: 'notes', dir: '~/notes' },
+];
+
+test('tabs of one project on different hosts fold into one', () => {
+  const items = groupSessions(fleet);
+  assert.deepEqual(items.map((it) => [it.key, it.group, it.sessions.map((s) => s.name)]), [
+    ['anabasis', true, ['anabasis-t-gate', 'anabasis-t-dock@s8', 'anabasis@a6']],
+    ['pockterm', false, ['pockterm']],
+    ['contellect', true, ['contellect@s8', 'con-audit@s8']],
+    ['~/notes@s8', false, ['notes@s8']],
+    ['~/notes', false, ['notes']],
+  ]);
+});
+
+test('the session named after the project leads it whichever host it is on', () => {
+  assert.deepEqual(shown(groupRows(fleet)), [
+    '[anabasis@a6]', '  anabasis-t-gate', '  anabasis-t-dock@s8',
+    'pockterm',
+    '[contellect@s8]', '  con-audit@s8',
+    'notes@s8',
+    'notes',
+  ]);
+  // This host's own copy first, then the exact name anywhere, then a numbered one.
+  assert.equal(groupMember(['x-2', 'x@s8', 'x'], 'x', ''), 'x');
+  assert.equal(groupMember(['x-2', 'x@s8'], 'x', ''), 'x@s8');
+  assert.equal(groupMember(['y', 'x-3@a6'], 'x', ''), 'x-3@a6');
+  // A suffix is a host only after the name: `xy@s8` is not `x`.
+  assert.equal(groupMember(['xy@s8', 'z'], 'x', ''), 'xy@s8');
+  assert.equal(groupMember(['z', 'xy@s8'], 'x', ''), 'z');
+});
+
+test('a folded row is one strip whichever order its hosts list its tabs in', () => {
+  // A group across hosts gathers tabs that stand apart in the merged list; the
+  // folded row is the same either way, and a rebuild would take the keyboard.
+  const polled = [
+    { name: 'a', dir: 'x' }, { name: 'b', dir: 'y' }, { name: 'c@s8', dir: 'x', host: 's8' },
+  ];
+  const saved = [polled[0], polled[2], polled[1]];
+  assert.equal(stripSignature(polled, true), stripSignature(saved, true));
+  assert.notEqual(stripSignature(polled, false), stripSignature(saved, false));
 });
