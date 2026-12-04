@@ -26,7 +26,24 @@
 // the strip carried three anabasis tabs). The rows in the list keep `@host`, so
 // which machine a tap goes to is still said. Home and absolute paths are not
 // projects — `~` here and `~` on s8 have nothing in common — so they keep the host.
+// Имя тоже называет проект — когда каталог его не называет. С 04.12 вкладки
+// работы devops зовутся `dev-<тема>` (`dev-studio`, `dev-gweb`) и стоят в
+// каталогах разных проектов — Студия в `RPi5`, шлюз в worktree devops, — а в
+// группе должны быть devops (слово владельца 04.12: «надо чтоб и по имени тоже
+// группировало»). Поэтому имя решает раньше каталога, а не после него: иначе
+// правило не решает ничего — каталог есть всегда. Хост к ключу не приписывается:
+// проект один на всех машинах, как у anabasis.
+const NAME_PROJECTS = [[/^dev-/, 'devops']];
+
+function nameProject(name) {
+  const base = String(name || '').split('@')[0];
+  const hit = NAME_PROJECTS.find(([re]) => re.test(base));
+  return hit ? hit[1] : '';
+}
+
 export function projectOf(s) {
+  const named = nameProject(s && s.name);
+  if (named) return named;
   const key = dirProject((s && (s.project || s.dir)) || '');
   if (!key || !s.host) return key;
   return key.startsWith('~') || key.startsWith('/') ? `${key}@${s.host}` : key;

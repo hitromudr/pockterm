@@ -194,3 +194,34 @@ test('a folded row is one strip whichever order its hosts list its tabs in', () 
   assert.equal(stripSignature(polled, true), stripSignature(saved, true));
   assert.notEqual(stripSignature(polled, false), stripSignature(saved, false));
 });
+
+// Имя называет проект там, где его не называет каталог (слово владельца 04.12:
+// «надо чтоб и по имени тоже группировало»): вкладки dev-<тема> — работа
+// devops, где бы их каталог ни лежал.
+test('a dev- tab is the devops project whatever its directory says', () => {
+  assert.equal(projectOf({ name: 'dev-studio', dir: 'RPi5' }), 'devops');
+  assert.equal(projectOf({ name: 'dev-gweb', dir: '~/wt/devops-gweb', project: 'devops' }), 'devops');
+  assert.equal(projectOf({ name: 'dev-kimi', dir: '/home/dms/wt/x', host: 's8' }), 'devops');
+  // The far side's name carries its host; it is the same project.
+  assert.equal(projectOf({ name: 'dev-studio@s8', dir: 'RPi5', host: 's8' }), 'devops');
+  // Names that only start like it are read off their directory, as before.
+  assert.equal(projectOf({ name: 'devops', dir: 'devops' }), 'devops');
+  assert.equal(projectOf({ name: 'developers', dir: 'notes' }), 'notes');
+});
+
+test('the strip folds a dev- tab into devops', () => {
+  const items = groupSessions([
+    { name: 'devops', dir: 'devops' },
+    { name: 'dev-studio', dir: 'RPi5' },
+    { name: 'qa-2', dir: 'qa' },
+  ]);
+  assert.deepEqual(items.map((it) => [it.key, it.sessions.map((s) => s.name)]),
+    [['devops', ['devops', 'dev-studio']], ['qa', ['qa-2']]]);
+  // The folded row is the session named after the project, as for any group.
+  const rows = groupRows([
+    { name: 'devops', dir: 'devops' },
+    { name: 'dev-studio', dir: 'RPi5' },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.s.name, r.child, r.parent]),
+    [['devops', '', 'devops'], ['dev-studio', 'devops', undefined]]);
+});
