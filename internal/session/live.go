@@ -109,6 +109,22 @@ func SessionKind(buttons []Custom, procs Procs, kind string, panes []Pane) strin
 	return LiveKind(buttons, procs, kind, panes[0].Start, panes[0].PID)
 }
 
+// AgentPane is the index of the pane a session's state is read from: the first
+// one, active first, in which an agent can be seen, or 0 when none can.
+//
+// The same reading SessionKind makes for the mark, made for the colour. con-dev
+// on s8, 2026-12-04: the agent mid-turn in window 0, a zsh in window 1, the
+// active one. The watcher captured the active pane, found no counter there, and
+// the tab of a working session was painted finished, then idle.
+func AgentPane(procs Procs, panes []Pane) int {
+	for i, p := range panes {
+		if paneAgentStart(procs, p) != "" {
+			return i
+		}
+	}
+	return 0
+}
+
 // paneAgentStart is the start command an agent is read from in a pane — its own
 // when that names one, else the command line of what runs in it — or "" when no
 // agent can be seen in it.

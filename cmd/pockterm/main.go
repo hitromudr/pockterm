@@ -956,9 +956,51 @@ func wheelLines() int {
 	return tmuxcmd.ParseWheelLines(string(out))
 }
 
-// capturePane reads the visible text of a session's current pane.
+// watchTarget is the pane the watcher reads a session from: the session itself
+// (its active pane) unless that is a shell and an agent runs in another window,
+// in which case that pane's id. See session.AgentPane.
+//
+// Remembered for a moment because the watcher asks twice per poll, once for the
+// screen and once for the title, and both must come off the same pane.
+func watchTarget(name string) string {
+	targetMu.Lock()
+	if t, ok := targets[name]; ok && time.Since(t.at) < time.Second {
+		targetMu.Unlock()
+		return t.id
+	}
+	targetMu.Unlock()
+	id := name
+	argv := tmuxcmd.SessionPanes(name)
+	if out, err := exec.Command(argv[0], argv[1:]...).Output(); err == nil {
+		if ps := tmuxcmd.ParsePanes(string(out))[name]; len(ps) > 1 {
+			sp := make([]session.Pane, len(ps))
+			for j, p := range ps {
+				sp[j] = session.Pane{Start: p.Start, PID: p.PID}
+			}
+			if i := session.AgentPane(session.ProcFS{}, sp); i > 0 && ps[i].ID != "" {
+				id = ps[i].ID
+			}
+		}
+	}
+	targetMu.Lock()
+	targets[name] = paneTarget{id: id, at: time.Now()}
+	targetMu.Unlock()
+	return id
+}
+
+type paneTarget struct {
+	id string
+	at time.Time
+}
+
+var (
+	targetMu sync.Mutex
+	targets  = map[string]paneTarget{}
+)
+
+// capturePane reads the visible text of the pane a session's state is read from.
 func capturePane(session string) (string, error) {
-	argv := tmuxcmd.CapturePane(session)
+	argv := tmuxcmd.CapturePane(watchTarget(session))
 	out, err := exec.Command(argv[0], argv[1:]...).Output()
 	if err != nil {
 		return "", err
@@ -968,7 +1010,7 @@ func capturePane(session string) (string, error) {
 
 // paneTitle is "" when tmux cannot answer: no title says nothing about a turn.
 func paneTitle(session string) string {
-	argv := tmuxcmd.PaneTitle(session)
+	argv := tmuxcmd.PaneTitle(watchTarget(session))
 	out, err := exec.Command(argv[0], argv[1:]...).Output()
 	if err != nil {
 		return ""

@@ -128,15 +128,23 @@ func ListSessions() []string {
 // list-sessions reports the active pane alone, and an agent can stand in a
 // window that is not the active one.
 func ListPanes() []string {
-	return []string{"tmux", "list-panes", "-a", "-F",
-		"#{session_name}\t#{window_active}#{pane_active}\t#{pane_pid}\t#{pane_start_command}"}
+	return []string{"tmux", "list-panes", "-a", "-F", paneFormat}
 }
+
+// SessionPanes is ListPanes for one session: the panes of all its windows, in
+// the same lines ParsePanes reads.
+func SessionPanes(session string) []string {
+	return []string{"tmux", "list-panes", "-s", "-t", session, "-F", paneFormat}
+}
+
+const paneFormat = "#{session_name}\t#{window_active}#{pane_active}\t#{pane_pid}\t#{pane_id}\t#{pane_start_command}"
 
 // Pane is one line of ListPanes.
 type Pane struct {
 	Session string
 	Active  bool
 	PID     int
+	ID      string // %N, a target capture-pane takes
 	Start   string
 }
 
@@ -146,13 +154,13 @@ func ParsePanes(out string) map[string][]Pane {
 	by := map[string][]Pane{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) < 3 || f[0] == "" {
+		if len(f) < 4 || f[0] == "" {
 			continue
 		}
 		pid, _ := strconv.Atoi(f[2])
-		p := Pane{Session: f[0], Active: f[1] == "11", PID: pid}
-		if len(f) > 3 {
-			p.Start = strings.Join(f[3:], "\t")
+		p := Pane{Session: f[0], Active: f[1] == "11", PID: pid, ID: f[3]}
+		if len(f) > 4 {
+			p.Start = strings.Join(f[4:], "\t")
 		}
 		if p.Active {
 			by[p.Session] = append([]Pane{p}, by[p.Session]...)

@@ -506,13 +506,13 @@ func TestParseSessionsReadsThePanePid(t *testing.T) {
 }
 
 func TestParsePanesPutsTheActivePaneFirst(t *testing.T) {
-	out := "con-clean\t01\t10\t\"exec bash /x.sh\"\n" +
-		"con-clean\t11\t20\t\n" +
-		"natal\t11\t30\tzsh\ta\n" +
+	out := "con-clean\t01\t10\t%1\t\"exec bash /x.sh\"\n" +
+		"con-clean\t11\t20\t%2\t\n" +
+		"natal\t11\t30\t%3\tzsh\ta\n" +
 		"broken\n"
 	by := ParsePanes(out)
 	c := by["con-clean"]
-	if len(c) != 2 || c[0].PID != 20 || !c[0].Active || c[1].PID != 10 || c[1].Start != `"exec bash /x.sh"` {
+	if len(c) != 2 || c[0].PID != 20 || !c[0].Active || c[1].PID != 10 || c[1].Start != `"exec bash /x.sh"` || c[1].ID != "%1" {
 		t.Fatalf("con-clean: %+v", c)
 	}
 	if n := by["natal"]; len(n) != 1 || n[0].Start != "zsh\ta" {

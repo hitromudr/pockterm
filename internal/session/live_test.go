@@ -211,3 +211,26 @@ func TestSessionKindFindsTheAgentInAnotherWindow(t *testing.T) {
 		t.Errorf("gemini active, glm behind: got %q, want custom:b7", got)
 	}
 }
+
+func TestAgentPaneIsWhereTheAgentRuns(t *testing.T) {
+	// con-dev on s8, 2026-12-04: the agent in window 0, a zsh in window 1, the
+	// active one. The tab of a working session was painted finished.
+	p := fakeProcs{
+		argv: map[int][]string{
+			10: {"bash", "/usr/local/bin/claude-glm-safe", "--model", "glm-5.3"},
+			11: {"/home/dms/.local/bin/.claude-real", "--model", "glm-5.3"},
+			20: {"zsh", "-l"},
+			30: {"bash"},
+		},
+		kids: map[int][]int{10: {11}},
+	}
+	if got := AgentPane(p, []Pane{{PID: 20}, {PID: 10}}); got != 1 {
+		t.Errorf("agent behind a shell: got %d, want 1", got)
+	}
+	if got := AgentPane(p, []Pane{{PID: 10}, {PID: 20}}); got != 0 {
+		t.Errorf("agent in the active pane: got %d, want 0", got)
+	}
+	if got := AgentPane(p, []Pane{{PID: 20}, {PID: 30}}); got != 0 {
+		t.Errorf("no agent anywhere: got %d, want 0 (the active pane)", got)
+	}
+}
