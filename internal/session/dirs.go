@@ -91,10 +91,12 @@ func WorktreeProject(root, home, dir string) string {
 }
 
 // PaneProject is the Project a session is sent with: WorktreeProject of the
-// pane's current directory, or — when that directory is outside the projects
-// root — of the first fallback directory (where the pane was started, where
-// its relay handoff lives, or the project folder in root matching the
-// session's name prefix) that is inside it.
+// pane's current directory, or — when that directory is in no project — of the
+// first fallback directory (where the pane was started, where its relay
+// handoff lives, or the project folder in root matching the session's name
+// prefix) that is in one. "In a project" is strictly below the root: the root
+// itself is where projects live, not one of them (`qa` in ~/work went to a
+// group `work` beside `qa-2` in ~/work/qa, RPi5, 2026-12-05).
 //
 // tmux reads the cwd of the pane's foreground process group leader, which is
 // the shell or the launcher script, not the agent under it. A relay successor
@@ -107,7 +109,7 @@ func WorktreeProject(root, home, dir string) string {
 // outside root (`anabasis-t-newtask@s8` in /tmp/devtree, 2026-11-30) still
 // names its project in its prefix.
 func PaneProject(root, home, dir string, fallbacks ...string) string {
-	if root == "" || underRoot(root, dir) {
+	if root == "" || inProject(root, dir) {
 		return WorktreeProject(root, home, dir)
 	}
 	if p := WorktreeProject(root, home, dir); p != "" {
@@ -115,7 +117,7 @@ func PaneProject(root, home, dir string, fallbacks ...string) string {
 	}
 	for _, fb := range fallbacks {
 		fb = strings.TrimSuffix(strings.TrimSpace(fb), " (deleted)")
-		if !underRoot(root, fb) {
+		if !inProject(root, fb) {
 			continue
 		}
 		if p := WorktreeProject(root, home, fb); p != "" {
@@ -156,15 +158,16 @@ func NameDir(root, name string) string {
 	return ""
 }
 
-// underRoot tells whether dir is the projects root or inside it.
-func underRoot(root, dir string) bool {
+// inProject tells whether dir is inside the projects root — strictly: the
+// root itself holds the projects and is none of them.
+func inProject(root, dir string) bool {
 	dir = strings.TrimSpace(dir)
 	if root == "" || dir == "" || !filepath.IsAbs(dir) {
 		return false
 	}
 	root = filepath.Clean(root)
 	dir = filepath.Clean(dir)
-	return dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
+	return strings.HasPrefix(dir, root+string(filepath.Separator))
 }
 
 func worktreeMain(root, home, dir string) string {

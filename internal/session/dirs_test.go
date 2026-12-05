@@ -400,6 +400,18 @@ func TestPaneProjectFallsBackToWhereThePaneStarted(t *testing.T) {
 	if got := PaneProject(root, home, filepath.Join(root, "pockterm"), filepath.Join(root, "pockterm"), "", NameDir(root, "anabasis-t-newtask")); got != "" {
 		t.Errorf("pane inside another project under root: got %q, want empty", got)
 	}
+	// The projects root itself is no project: a tab `qa` whose pane sat in
+	// ~/work, started there, went to the group `work` beside `qa-2` in ~/work/qa
+	// (RPi5, 2026-12-05). Its name names the folder.
+	if err := os.MkdirAll(filepath.Join(root, "qa"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := PaneProject(root, home, root, root, "", NameDir(root, "qa")); got != "qa" {
+		t.Errorf("pane in the root itself: got %q, want qa", got)
+	}
+	if got := PaneProject(root, home, root, root, "", NameDir(root, "loose-tab")); got != "" {
+		t.Errorf("pane in the root, no folder for the name: got %q, want empty", got)
+	}
 	if got := NameDir(root, "contellect-wt-1"); got != filepath.Join(root, "contellect") {
 		t.Errorf("NameDir skips -wt container: got %q", got)
 	}

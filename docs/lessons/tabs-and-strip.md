@@ -676,8 +676,8 @@ owner's strip: `▤ Группы` in the drawer's settings (`#tab-groups`, per d
 tab, and a tap on that tab opens the list of them (`#group-menu`) — up from a strip at
 the bottom, down from one at the top — where a row switches.
 
-- **The project is the folder, never the name.** The owner said so before the code
-  did: exante's own session is `exante` and the ones it starts are `xnt-lr-845`,
+- **The project is the folder first, and the name only where no folder says it.**
+  The owner said the first half before the code did: exante's own session is `exante` and the ones it starts are `xnt-lr-845`,
   `xnt-lr-tdebt-527`. All three stand in `~/work/exante`, which is what the server
   already reports as `dir` (`session.ShortDir`), so the project is its first segment
   (`projectOf`, js/groups.js). Where a pane is in a git worktree outside its
@@ -700,6 +700,30 @@ the bottom, down from one at the top — where a row switches.
   same folded row must not be rebuilt under a finger.
   A session that `cd`s into another project moves to that group on the next poll —
   `dir` is where the pane is now, which is the fact the drawer's rows already show.
+- **The whole chain, in the order it is asked.** It grew one case at a time, each
+  fix adding a fallback for one more place a pane can stand, and each next case was
+  fixed again from the rule above alone — eight commits between 2026-10-29 and
+  2026-12-05. Change the chain here, not beside it.
+  1. The name, on the page, for the prefixes listed in `NAME_PROJECTS`
+     (js/groups.js): `dev-<тема>` is devops wherever it stands (owner, 2026-12-04).
+  2. On the server, `session.PaneProject` (cmd/pockterm/main.go builds the call): a
+     pane **strictly inside** the projects root answers by its directory alone —
+     the `.git` file of a worktree (`worktreeMain`), else the siblings of a removed
+     worktree in a `<x>-wt` folder (`siblingsMain`), else nothing and the page
+     takes `dir`.
+  3. A pane in no project — `$HOME`, outside the root, **or the root itself** — tries
+     in turn, taking the first that lies inside the root: where the pane was
+     started (`pane_start_path`, a relay from a deleted worktree lands in `$HOME`),
+     where its relay handoff lives (`RelayDir`, the second relay starts in `$HOME`
+     too), and the project folder the session's name begins with (`NameDir`:
+     `qa` → `~/work/qa`, `anabasis-t-newtask` → `~/work/anabasis`).
+  4. Nothing found: `project` is empty, and the page groups by `dir` — a pane in
+     the root alone is then the group `work`.
+
+  The root itself was the last hole: it counted as inside, so a tab `qa` that sat
+  in `~/work` was answered by its directory as `work` while `qa-2` in `~/work/qa`
+  was `qa`, and the name was never asked (RPi5, 2026-12-05). The root holds the
+  projects and is none of them (`inProject`).
 - **A project with one session is a plain tab.** A group of one would be a tap that
   opens a list holding the tab already in view.
 - **The folded tab says what its tabs say, all at once**: the most urgent state
