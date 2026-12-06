@@ -84,8 +84,8 @@ type Session struct {
 	// it was read off /proc. Only a fallback for Project when Dir is outside
 	// the projects root (see session.PaneProject).
 	StartDir string `json:"-"`
-	// The pid of the session's current pane, for reading what runs in it when
-	// Start names no agent (see session.LiveKind). 0 when tmux did not say.
+	// The pid of the session's current pane, for reading the agent that runs in
+	// it now (see session.LiveKind). 0 when tmux did not say.
 	PanePID int `json:"-"`
 	// Where the owner dragged this tab to, 1-based; 0 for a session nobody has
 	// placed. Kept in tmux beside the kind (see OrderOption) rather than in a file

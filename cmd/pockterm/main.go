@@ -1152,14 +1152,27 @@ func sessionLister(cfg config.Config, buttons *session.Buttons) func() ([]tmuxcm
 		}
 		for i := range list {
 			procs := session.ProcFS{}
+			capture := list[i].Name
 			if ps := panes[list[i].Name]; len(ps) > 1 {
 				sp := make([]session.Pane, len(ps))
 				for j, p := range ps {
 					sp[j] = session.Pane{Start: p.Start, PID: p.PID}
 				}
+				agent := session.AgentPane(procs, sp)
+				if ps[agent].ID != "" {
+					capture = ps[agent].ID
+				}
 				list[i].Kind = session.SessionKind(btns, procs, list[i].Kind, sp)
 			} else {
 				list[i].Kind = session.LiveKind(btns, procs, list[i].Kind, list[i].Start, list[i].PanePID)
+			}
+			// /model changes Claude Code inside the same process: the wrapper and
+			// pane_start_command still say GLM after the footer says DeepSeek.
+			// Read that footer only for the buttons that can switch this way.
+			if session.ModelAwareKind(btns, list[i].Kind) {
+				argv := tmuxcmd.CapturePane(capture)
+				out, _ := exec.Command(argv[0], argv[1:]...).Output()
+				list[i].Kind = session.MatchModelKind(btns, list[i].Kind, string(out))
 			}
 			list[i].Project = session.PaneProject(root, home, list[i].Dir, list[i].StartDir,
 				session.RelayDir(procs, list[i].PanePID),

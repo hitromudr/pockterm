@@ -596,8 +596,23 @@ no agent and the session keeps whatever stamp it had — on ser8 four `con-*` ta
 only, to the first wrapper that names an agent (`claude-glm-safe`, `gemini-key-safe`,
 `node …/gemini`), and `agent-run` by its `AGENT_COMMAND` (none = Claude W). Shells
 only, because an agent's own tools are its children — a `gemini-safe -p` for a second
-opinion under a W session must not turn the tab Gemini. Only when the start command
-names nothing, so a stamp the Makefile checked is not second-guessed.
+opinion under a W session must not turn the tab Gemini. The running wrapper comes
+first even when the original start command names an agent: replacing GLM with
+DeepSeek in the same pane leaves that command pointing at GLM, and letting it win
+kept ☀️ on the tab instead of 🌊 (2026-12-06). The start command is the fallback
+for when the process tree says nothing, so a stamp the Makefile checked still
+stands when the agent itself cannot be read.
+
+**`/model` changes neither the wrapper nor the start command.** On s8 on
+2026-12-06 (Claude Code 2.1.332), devops-2 and four con-* tabs still ran
+`claude-glm-safe --model glm-5.3` while their own status lines said
+`deepseek-v4.1-flash-max`; the API
+still answered `custom:b11` and the tabs kept ☀️. For the GLM and DeepSeek
+buttons only, the session list captures the agent's pane and `MatchModelKind`
+reads the status line by its shape, `$ | <model>`, in the last twelve non-blank
+lines. Model names in the transcript do not count, an unknown model changes
+nothing, and a Cont button stays Cont when the model changes. Other agents pay
+no extra `capture-pane` on the poll.
 
 What it cannot see it leaves alone. Claude Code makes itself non-dumpable, so
 `/proc/<pid>/environ` of the agent is closed even to its owner, and the account it

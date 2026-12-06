@@ -57,8 +57,8 @@ func (ProcFS) Env(pid int, key string) string {
 	return ""
 }
 
-// LiveKind is MatchStartKind for a pane whose start command names no agent, read
-// off what actually runs in it.
+// LiveKind matches the agent that actually runs in a pane, falling back to the
+// command the pane was created with when no running agent can be read.
 //
 // The stamp says which button raised the tab, and a tab can be raised by one
 // agent for another: claude-relay since 15.11.2026 starts its successor from a
@@ -66,20 +66,95 @@ func (ProcFS) Env(pid int, key string) string {
 // nothing and the session keeps whatever stamp the tab had — a GLM successor
 // drawn as ⭐ under a bare `custom`, a Gemini one as ❄️ in a Claude tab (ser8,
 // 2026-11-18). The wrapper that runs is the answer to "which agent, which
-// account"; who started it is not.
+// account"; who started it is not. It also follows an agent replaced in the
+// same pane: tmux keeps the original start command, which otherwise holds a tab
+// switched from GLM to DeepSeek at ☀️.
 //
 // Where nothing on the outside says (a project's own launcher behind agent-run,
 // exante's xnt-seed), the stamp stands: a guess would be a wrong mark that looks
 // exactly like a right one.
 func LiveKind(buttons []Custom, procs Procs, kind, start string, pid int) string {
-	if a, _, _ := startAgent(start); a != "" || pid <= 0 || procs == nil {
-		return MatchStartKind(buttons, kind, start)
+	if pid > 0 && procs != nil {
+		if live := liveStart(procs, pid); live != "" {
+			return MatchStartKind(buttons, kind, live)
+		}
 	}
-	live := liveStart(procs, pid)
-	if live == "" {
-		return MatchStartKind(buttons, kind, start)
+	return MatchStartKind(buttons, kind, start)
+}
+
+// ModelAwareKind reports whether the button is one whose agent can be switched
+// between GLM and DeepSeek inside the same Claude Code process. Only those tabs
+// need a capture of the footer; the process and the start command cannot see
+// what /model changed.
+func ModelAwareKind(buttons []Custom, kind string) bool {
+	id := CustomID(kind)
+	if id == "" {
+		return false
 	}
-	return MatchStartKind(buttons, kind, live)
+	for _, b := range buttons {
+		if b.ID != id {
+			continue
+		}
+		agent := buttonAgent(b)
+		return agent == "claude-glm" || agent == "claude-ds"
+	}
+	return false
+}
+
+// MatchModelKind reads the model in Claude Code's status line after /model.
+// The line's shape (`$ | <model>`) keeps mentions of a model in the transcript
+// from relabelling the tab. An unfamiliar or missing model leaves kind alone.
+func MatchModelKind(buttons []Custom, kind, screen string) string {
+	agent := modelAgent(screen)
+	if agent == "" {
+		return kind
+	}
+	start := agent + "-safe"
+	id := CustomID(kind)
+	for _, b := range buttons {
+		if b.ID != id {
+			continue
+		}
+		_, resume, yolo := startAgent(b.Cmd)
+		if resume {
+			start += " -c"
+		}
+		if yolo {
+			start += " --dangerously-skip-permissions"
+		}
+		break
+	}
+	return MatchStartKind(buttons, kind, start)
+}
+
+func modelAgent(screen string) string {
+	lines := strings.Split(screen, "\n")
+	for i, seen := len(lines)-1, 0; i >= 0 && seen < 12; i-- {
+		line := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+		if line == "" {
+			continue
+		}
+		seen++
+		at := strings.LastIndex(line, "$ | ")
+		if at < 0 {
+			continue
+		}
+		fields := strings.Fields(line[at+4:])
+		if len(fields) == 0 {
+			continue
+		}
+		model := strings.ToLower(fields[0])
+		// Model slugs are the fact itself, not a TUI verb; these two were measured
+		// on the owner's panes with Claude Code 2.1.332 (2026-12-06).
+		switch {
+		case model == "deepseek" || strings.HasPrefix(model, "deepseek-"):
+			return "claude-ds"
+		case model == "glm" || strings.HasPrefix(model, "glm-"):
+			return "claude-glm"
+		}
+		return ""
+	}
+	return ""
 }
 
 // Pane is one pane of a session as SessionKind reads it: what it was started
@@ -125,19 +200,18 @@ func AgentPane(procs Procs, panes []Pane) int {
 	return 0
 }
 
-// paneAgentStart is the start command an agent is read from in a pane — its own
-// when that names one, else the command line of what runs in it — or "" when no
-// agent can be seen in it.
+// paneAgentStart is the command an agent is read from in a pane — what runs in
+// it now, or the one it was created with when that names an agent — or "" when
+// no agent can be seen in it.
 func paneAgentStart(procs Procs, p Pane) string {
+	if p.PID > 0 && procs != nil {
+		live := liveStart(procs, p.PID)
+		if a, _, _ := startAgent(live); a != "" {
+			return live
+		}
+	}
 	if a, _, _ := startAgent(p.Start); a != "" {
 		return p.Start
-	}
-	if p.PID <= 0 || procs == nil {
-		return ""
-	}
-	live := liveStart(procs, p.PID)
-	if a, _, _ := startAgent(live); a != "" {
-		return live
 	}
 	return ""
 }

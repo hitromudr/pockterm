@@ -21,6 +21,8 @@ var liveButtons = []Custom{
 	{ID: "b9", Label: "Claude G (yolo)", Cmd: "claude-ge-safe --dangerously-skip-permissions", Mark: "❄️"},
 	{ID: "b11", Label: "Claude GLM (yolo)", Cmd: "claude-glm-safe --dangerously-skip-permissions", Mark: "☀️"},
 	{ID: "b12", Label: "Claude GLM Cont (yolo)", Cmd: "claude-glm-safe -c --dangerously-skip-permissions", Mark: "☀️"},
+	{ID: "b15", Label: "Claude DS (yolo)", Cmd: "claude-ds-safe --dangerously-skip-permissions", Mark: "🌊"},
+	{ID: "b16", Label: "Claude DS Cont (yolo)", Cmd: "claude-ds-safe -c --dangerously-skip-permissions", Mark: "🌊"},
 	{ID: "b7", Label: "Gemini 4 W (yolo)", Cmd: "gemini-key-safe --yolo -m gemini-4-argon", Mark: "✴️"},
 	{ID: "b13", Label: "Gemini 4 G (yolo)", Cmd: "gemini-sub-safe --yolo -m gemini-4-argon", Mark: "✴️"},
 }
@@ -60,6 +62,76 @@ func TestLiveKindReadsTheWrapperThatRuns(t *testing.T) {
 	}
 	if got := LiveKind(liveButtons, g, "custom:b9", relayStart, 10); got != "custom:b7" {
 		t.Errorf("gemini-key successor in a G tab: got %q, want custom:b7", got)
+	}
+}
+
+func TestLiveKindFollowsAnAgentReplacedInTheSamePane(t *testing.T) {
+	// When switching from GLM to DeepSeek replaces the wrapper, tmux still keeps
+	// the command the pane was originally created with. The old command must not
+	// hold the tab at ☀️ while claude-ds-safe is the agent actually running.
+	start := `"env AGENT_COMMAND=claude-glm-safe agent-run --dangerously-skip-permissions"`
+	p := fakeProcs{
+		argv: map[int][]string{
+			10: {"bash", "-c", "env AGENT_COMMAND=claude-glm-safe agent-run --dangerously-skip-permissions"},
+			11: {"bash", "/usr/local/bin/claude-ds-safe", "--dangerously-skip-permissions", "--model", "deepseek-v4.1-flash-max"},
+			12: {"/home/dms/.local/bin/.claude-real", "--model", "deepseek-v4.1-flash-max"},
+		},
+		kids: map[int][]int{10: {11}, 11: {12}},
+	}
+	if got := LiveKind(liveButtons, p, "custom:b11", start, 10); got != "custom:b15" {
+		t.Errorf("DeepSeek replaced GLM in the same pane: got %q, want custom:b15", got)
+	}
+	if got := SessionKind(liveButtons, p, "custom:b11", []Pane{{Start: start, PID: 10}}); got != "custom:b15" {
+		t.Errorf("session after DeepSeek replaced GLM: got %q, want custom:b15", got)
+	}
+}
+
+func TestMatchModelKindFollowsSlashModel(t *testing.T) {
+	// devops-2 and the con-* tabs on s8, 2026-12-06: /model changed the footer
+	// to DeepSeek, while claude-glm-safe and its --model glm-5.3 argument stayed
+	// in the process tree. Their API still said custom:b11 and the tabs drew ☀️.
+	screen := "● The old reply mentions glm-5.3 and deepseek-v4.1-flash-max in prose.\n\n" +
+		"  ctx 14% | dms@s8:~/work/devops (develop) $ | deepseek-v4.1-flash-max · xhigh\n" +
+		"  ⏵⏵ bypass permissions on · 1 monitor · ↓ to manage\n"
+	if got := MatchModelKind(liveButtons, "custom:b11", screen); got != "custom:b15" {
+		t.Errorf("GLM tab after /model DeepSeek: got %q, want custom:b15", got)
+	}
+	// Continue is still Continue on the other model.
+	if got := MatchModelKind(liveButtons, "custom:b12", screen); got != "custom:b16" {
+		t.Errorf("GLM Cont tab after /model DeepSeek: got %q, want custom:b16", got)
+	}
+	glm := "  ctx 20% | dms@s8:~/work/yarr (master)?1 $ | glm-5.3\n"
+	if got := MatchModelKind(liveButtons, "custom:b15", glm); got != "custom:b11" {
+		t.Errorf("DeepSeek tab after /model GLM: got %q, want custom:b11", got)
+	}
+	if got := MatchModelKind(liveButtons, "custom:b16", glm); got != "custom:b12" {
+		t.Errorf("DeepSeek Cont tab after /model GLM: got %q, want custom:b12", got)
+	}
+	// Model names in the transcript, an unknown model, and a missing footer are
+	// not evidence: silence leaves the process's answer alone.
+	for _, s := range []string{
+		"● Switched from glm-5.3 to deepseek-v4.1-flash-max\n",
+		"  ctx 14% | dms@s8:~/work/devops $ | opus · xhigh\n",
+		"  ctx 14% | dms@s8:~/work/devops $ | deepseek-v4.1-flash-max\n" +
+			"  ctx 14% | dms@s8:~/work/devops $ | opus · xhigh\n",
+		"",
+	} {
+		if got := MatchModelKind(liveButtons, "custom:b11", s); got != "custom:b11" {
+			t.Errorf("screen %q changed the kind: got %q", s, got)
+		}
+	}
+}
+
+func TestModelAwareKindLimitsCapturesToSwitchableAgents(t *testing.T) {
+	for _, kind := range []string{"custom:b11", "custom:b12", "custom:b15", "custom:b16"} {
+		if !ModelAwareKind(liveButtons, kind) {
+			t.Errorf("%s needs its model footer read", kind)
+		}
+	}
+	for _, kind := range []string{"", "custom", "yolo", "custom:b7", "custom:b9", "custom:missing"} {
+		if ModelAwareKind(liveButtons, kind) {
+			t.Errorf("%s does not need a capture", kind)
+		}
 	}
 }
 
