@@ -103,7 +103,7 @@ export function unwrapFrom(text, cols = 0) {
   for (const line of lines) {
     const prev = out.length ? out[out.length - 1] : null;
     if (prev !== null && joins(prev, line, cols, row)) {
-      const glue = cutToken(row, line, cols) ? '' : ' ';
+      const glue = cutToken(row, line, cols) || wideToken(row, line, cols) ? '' : ' ';
       out[out.length - 1] = `${prev.replace(/\s+$/, '')}${glue}${line.trim()}`;
     } else {
       out.push(line);
@@ -142,6 +142,32 @@ function cutToken(prev, line, cols) {
   if (lastRow(prev, cols) < cols - 1) return false; // the break was chosen, not forced
   if (!CUT_TAIL.test(prev.replace(/\s+$/, ''))) return false;
   return /^[\p{L}\p{N}]/u.test(line.trim());
+}
+
+// A token wider than a row, cut by the renderer at the edge. Reported 2026-12-11 as
+// long links pasting with breaks in them: an OAuth URL in a code block reached the
+// browser with a space inside `scope`. A code block carries no OSC 8 link to rejoin
+// it by, and its renderer cuts a token too wide for the row exactly at the edge —
+// starting it on the row it is on rather than a fresh one. Measured off Claude Code
+// 2.1.345 at 51 and 120 columns: every cut row is exactly `cols` wide, while a row
+// broken between words stopped short of it (`project.git` at 50 of 51).
+//
+// A row that reaches the edge and is one token from margin to edge had no space to
+// break at, so the break is a cut. So is a row reaching the edge before a row that
+// is itself one token to the edge: that token is wider than a row, and the renderer
+// began it where the row before it left off. Two words meeting flush at the edge
+// with a long token on the next row look the same and are rare enough to lose.
+// A token holds a letter or a digit: a frame drawn to the edge (the input box's
+// `─` row above `❯`) is not one, and stays as the old answer left it.
+const oneToken = (s) => {
+  const t = s.trim().replace(/^● /, '');
+  return !/\s/.test(t) && /[\p{L}\p{N}]/u.test(t);
+};
+
+function wideToken(row, line, cols) {
+  if (!cols || lastRow(row, cols) < cols) return false;
+  if (!line.trim()) return false;
+  return oneToken(row) || (oneToken(line) && lastRow(line, cols) >= cols);
 }
 
 function indentOf(line) { return /^[ \t]*/.exec(line)[0].length; }
@@ -207,7 +233,9 @@ function joins(prev, line, cols, row = prev) {
   // row the two are indistinguishable — the sentence ending flush with the edge
   // and the token sliced through look identical — so what is deep keeps its
   // break, where a wrong space is a broken command rather than a missing one.
-  if (pi > 3) return ni <= 2 && !!cols && lastRow(row, cols) < cols;
+  // A token wider than the row is the exception: it was cut, not broken, and the
+  // continuation of a deep line goes back to the margin all the same (`wideToken`).
+  if (pi > 3) return ni <= 2 && !!cols && (lastRow(row, cols) < cols || wideToken(row, line, cols));
   return ni === pi;
 }
 

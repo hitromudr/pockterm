@@ -798,6 +798,61 @@ test('a token the pane cut at its edge is joined with nothing between', () => {
     '  Всё на чистом Python — в песочнице нет numpy/sklearn:');
 });
 
+// Reported 2026-12-11 as long links pasting with breaks in them: an OAuth URL the
+// agent put in a code block reached the browser with a space inside `scope`, and
+// Google answered `invalid=[https://www.googleapis, .com/auth/youtube]`. A code
+// block's renderer cuts a token wider than the row exactly at the edge, inside the
+// token, and a word-wrapping renderer never ends a row there otherwise.
+// Verbatim off Claude Code 2.1.345 fullscreen at 51 columns (`capture-pane -e -J`).
+const CODE_BLOCK_51 = [
+  "  \x1b[38;5;153mcurl -s 'https://accounts.google.com/o/oauth2/aut",
+  '\x1b[39m  \x1b[38;5;153mh?client_id=772394309428-1taeeftibjsolbd1ndhblt9a',
+  '\x1b[39m  \x1b[38;5;153mcn4h4dvn.apps.googleusercontent.com&redirect_uri=',
+  "\x1b[39m  \x1b[38;5;153mhttp%3A%2F%2Flocalhost'\x1b[39m                          ",
+  '      \x1b[38;5;153mhttps://accounts.google.com/o/oauth2/auth?cli',
+  '\x1b[39m  \x1b[38;5;153ment_id=772394309428-1taeeftibjsolbd1ndhblt9acn4h4',
+  '\x1b[39m  \x1b[38;5;153mdvn.apps.googleusercontent.com\x1b[39m                   ',
+  '  \x1b[38;5;153mgit clone https://github.com/example/project.git ',
+  '\x1b[39m  \x1b[38;5;153m&& cd project && make build && make test && make ',
+  '\x1b[39m  \x1b[38;5;153minstall PREFIX=/usr/local\x1b[39m                        ',
+  '  \x1b[38;5;153mecho ok\x1b[39m                                          ',
+].join('\n');
+
+test('a token wider than the row is put back whole, without a space or a break', () => {
+  // The window drops each row's padding (`snapshotText`), as it does here.
+  assert.equal(snapshotText(markdownFrom(CODE_BLOCK_51, 51).split('\n')), [
+    "  `curl -s 'https://accounts.google.com/o/oauth2/auth?client_id=772394309428-1taeeftibjsolbd1ndhblt9acn4h4dvn"
+      + ".apps.googleusercontent.com&redirect_uri=http%3A%2F%2Flocalhost'",
+    '      https://accounts.google.com/o/oauth2/auth?client_id=772394309428-1taeeftibjsolbd1ndhblt9acn4h4dvn'
+      + '.apps.googleusercontent.com',
+    // Wrapped between words, 50 of 51 columns: the space goes back.
+    '  git clone https://github.com/example/project.git && cd project && make build && make test'
+      + ' && make install PREFIX=/usr/local',
+    '  echo ok`',
+  ].join('\n'));
+});
+
+test('a URL cut across three full rows at 120 columns comes back as the URL', () => {
+  // The owner's own case at the width of a laptop: 457 characters copied as 459.
+  const url = 'https://accounts.google.com/o/oauth2/auth?client_id=772394309428-1taeeftibjsolbd1ndhblt9acn4h4dvn'
+    + '.apps.googleusercontent.com&redirect_uri=http%3A%2F%2Flocalhost&response_type=code&scope=https%3A%2F%2F'
+    + 'www.googleapis.com%2Fauth%2Fyoutube%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.upload'
+    + '&access_type=offline&prompt=consent';
+  const rows = [];
+  for (let i = 0; i < url.length; i += 118) rows.push(`  ${url.slice(i, i + 118)}`);
+  assert.equal(rows.length, 3);
+  assert.equal(unwrapFrom(rows.join('\n'), 120), `  ${url}`);
+});
+
+test('a row that ends at the edge with a word is still a wrap between words', () => {
+  // The next row is one token, but it stops short: nothing says it was cut.
+  const a = '  слово слово слово слово';
+  assert.equal(unwrapFrom(`${a}\n  дальше`, a.length), `${a} дальше`);
+  // A short row before a long token: the token went to a fresh row, and the space
+  // it ate goes back.
+  assert.equal(unwrapFrom(`  curl -s\n  ${'x'.repeat(20)}`, 22), `  curl -s ${'x'.repeat(20)}`);
+});
+
 test('a line ending in a slash well short of the edge is a line of its own text', () => {
   // Two paths listed one per line. Neither half of the join applies: the row ends
   // seven columns into a pane forty-seven wide, so the renderer never broke here

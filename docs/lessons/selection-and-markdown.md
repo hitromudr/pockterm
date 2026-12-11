@@ -479,6 +479,27 @@ a worse copy; a wrong space in it is a broken command.
 What the copy still carries is the block's own two-column margin, which `sh` does not mind and a
 here-doc terminator would.
 
+## A token wider than the row is cut, and a cut eats no space
+
+Reported 2026-12-11 as long links pasting with breaks in them. The agent had put a 457-character
+OAuth URL into a code block; the copy took 459, and Google answered
+`invalid=[https://www.googleapis, .com/auth/youtube]` — a space inside `scope`. A code block carries
+no OSC 8 link to rejoin it by (the same URL in a list item is a link and came back whole), so the
+rows reached `unwrapFrom` as prose: same indent, room run out, joined with a space. And a deep line
+(`    https://…` inside the block) wraps back to the margin on a **full** row, which the bound above
+keeps as a break — the other half of the report.
+
+Measured off Claude Code 2.1.345 fullscreen on a private stand at 51 and 120 columns: a token too
+wide for the row is begun on the row it is on and cut **exactly at the edge**, inside the token
+(`…/oauth2/aut` / `h?client_id=…`), while a row broken between words stops short of it
+(`project.git` at 50 of 51). So `wideToken` calls a break a cut when the row reaches the edge and
+either the row is one token from its margin to the edge, or the next row is one token reaching the
+edge — that token is wider than a row, and the renderer began it where the row before it left off.
+A cut is joined with nothing, and a deep row is let back to the margin when it was cut. A token has
+to hold a letter or a digit: the input box's `─` frame is one "word" to the edge as well, and was
+glued to `❯` by a space before this and still is. Run old against new over 35 live panes on two
+hosts: no line changed.
+
 ## The wraps that are tmux's own were guessed at, and tmux knows them
 
 Reported 2026-10-08 as a copied line coming out in pieces, "в конце каждой вставляется либо перевод
