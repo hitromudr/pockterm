@@ -487,8 +487,11 @@
     <!-- `multiple`: several screenshots make one message, and on a phone this
          picker is the only path that can carry more than one of them.
          `accept` is set on the way in, by whichever source the clip was asked
-         for — see #attach-menu below. -->
-    <input id="pick-file" type="file" multiple hidden>
+         for — see #attach-menu below. Not `hidden`: on the phone's Chrome
+         (Android 10, Chrome 159, installed PWA) a display:none input did not
+         open the system chooser at all — `pick` in the journal and nothing
+         after it. Kept in the layout and hidden by #pick-file in app.css. -->
+    <input id="pick-file" type="file" multiple tabindex="-1">
     <div id="modebar">
       <button id="select" title="Select text">&#9986;</button>
       <!-- Pasting has nothing to do with selecting: it lived inside the

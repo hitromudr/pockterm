@@ -5944,7 +5944,9 @@ function pickReturned() {
     if (!files.length) {
       if (!pickReturnLogged) {
         pickReturnLogged = true;
-        report('pick-return', { source: pickSource, files: 0 });
+        // `after` tells a chooser that never opened (~0.5 s) from a selection
+        // that took a while and came back empty.
+        report('pick-return', { source: pickSource, files: 0, after: Date.now() - pickOpenedAt });
       }
       return;
     }

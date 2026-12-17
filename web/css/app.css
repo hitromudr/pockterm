@@ -1959,6 +1959,18 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
    every guess in this file about how tall the bars are has cost a release —
    the pager was pinned 64px above the bottom and ended up on the composer's ▶.
    Above the scrim (12) for the same reason the presets popup is. */
+/* The clip's file input stays in the layout on purpose: `display: none`
+   (the `hidden` attribute) stopped the installed PWA on Android 10 / Chrome
+   159 from opening the system chooser — the journal had `pick` and nothing
+   after it. One transparent pixel off-screen is still a real control. */
+#pick-file {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
 #modebar #attach-menu {
   position: absolute;
   right: 6px;

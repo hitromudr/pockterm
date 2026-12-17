@@ -3665,6 +3665,23 @@ describe('attaching a file', () => {
     );
   });
 
+  test('the file input is in the layout, not display:none', async () => {
+    // 2026-12-17: on the installed PWA (Android 10, Chrome 159) a `hidden`
+    // file input did not open the system chooser — `pick` in the journal and
+    // nothing after it. A display:none input is what the attribute means.
+    await stand.open();
+    await stand.attach();
+    const { page } = stand;
+    const state = await page.evaluate(() => {
+      const el = document.getElementById('pick-file');
+      const cs = getComputedStyle(el);
+      return { hidden: el.hasAttribute('hidden'), display: cs.display, rect: el.getBoundingClientRect().width };
+    });
+    assert.equal(state.hidden, false);
+    assert.notEqual(state.display, 'none');
+    assert.ok(state.rect >= 1, `the input must have a layout box, got ${state.rect}`);
+  });
+
   test('a picked video is uploaded', async () => {
     // The clip offers films as a source of their own, and this is the whole path
     // behind that button: the browser names the file, the server sniffs video
