@@ -3628,6 +3628,43 @@ describe('attaching a file', () => {
     );
   });
 
+  test('a picker that returns without firing change is still taken', async () => {
+    // Reported from the owner's phone, 2026-12-17: on the installed PWA every
+    // source opened its chooser and a file was picked, yet the page was handed
+    // neither `change` nor `cancel` — `pick` in the journal and nothing after
+    // it, while the share sheet worked. The selection is still readable on the
+    // input when the page comes back to the foreground, and that is what the
+    // return check takes.
+    await stand.open();
+    await stand.attach();
+    const { page } = stand;
+
+    // The chooser is the app's business; stop it opening while keeping the
+    // click that sets accept/capture and arms the wait.
+    await page.evaluate(() => {
+      document.getElementById('pick-file').addEventListener('click', (e) => e.preventDefault(), { once: true });
+      document.getElementById('toast').textContent = '';
+    });
+    await page.click('#pick');
+    await page.waitForSelector('#attach-menu:not([hidden])');
+    await page.click('#attach-image');
+    // The 300 ms floor after the tap has to be behind us.
+    await page.waitForTimeout(400);
+    await page.evaluate((b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'silent.png', { type: 'image/png' }));
+      document.getElementById('pick-file').files = dt.files;
+      // No change event: only the page coming back to the foreground.
+      window.dispatchEvent(new Event('focus'));
+    }, PNG_B64);
+    await page.waitForFunction(
+      () => /attached/.test(document.getElementById('toast').textContent || ''),
+      null,
+      { timeout: 5000 },
+    );
+  });
+
   test('a picked video is uploaded', async () => {
     // The clip offers films as a source of their own, and this is the whole path
     // behind that button: the browser names the file, the server sniffs video

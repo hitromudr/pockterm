@@ -5865,6 +5865,18 @@ pickBtn.addEventListener('click', () => {
 // `pick` with nothing after it is the app never handing the page an answer at
 // all, which is its own diagnosis.
 let pickSource = '';
+// A chooser that comes back without an answer. Reported from the owner's
+// phone (2026-12-17, Android 10 Chrome 159 PWA): every source opened its
+// picker and a file was picked, yet neither `change` nor `cancel` reached the
+// page — the journal had `pick` and nothing after it, while the share sheet
+// worked. What the picker put on the input can still be read when the page
+// gets focus back, so the return to the page checks it instead of waiting for
+// an event that may never come.
+let pickOpenedAt = 0;
+let pickAwaiting = false;
+let pickReturnLogged = false;
+let pickTakenByReturn = false;
+
 for (const [id, accept, capture] of ATTACH_SOURCES) {
   const b = document.getElementById(id);
   keepsTerminalFocus(b);
@@ -5873,15 +5885,22 @@ for (const [id, accept, capture] of ATTACH_SOURCES) {
     if (capture) pickFileEl.setAttribute('capture', capture);
     else pickFileEl.removeAttribute('capture');
     pickSource = id;
+    pickOpenedAt = Date.now();
+    pickAwaiting = true;
+    pickReturnLogged = false;
+    pickTakenByReturn = false;
     report('pick', { source: id, accept, capture });
     releaseForBarKey(b);
     showTermPopup(null);
     pickFileEl.click();
   });
 }
-pickFileEl.addEventListener('change', () => {
-  const files = chosenFiles(pickFileEl.files);
-  report('picked', { source: pickSource, n: files.length });
+
+function takePicked(files, how) {
+  pickAwaiting = false;
+  report('picked', how
+    ? { source: pickSource, n: files.length, via: how }
+    : { source: pickSource, n: files.length });
   pickFileEl.value = ''; // so picking the same file twice fires again
   // An answer with no file in it is not the same as no answer, and from a thumb
   // both look like the tap did nothing. `attachFiles` returns on an empty list
@@ -5889,10 +5908,45 @@ pickFileEl.addEventListener('change', () => {
   // that asked for a file says so itself.
   if (!files.length) { toast('nothing came back from the picker'); return; }
   attachFiles(files);
+}
+
+pickFileEl.addEventListener('change', () => {
+  const files = chosenFiles(pickFileEl.files);
+  // The return check may have taken the selection already; the `change` that
+  // arrives after it is an echo with nothing on the input.
+  if (!files.length && pickTakenByReturn) { pickTakenByReturn = false; pickAwaiting = false; return; }
+  pickTakenByReturn = false;
+  takePicked(files);
 });
 // Chrome fires this when the chooser is dismissed without a pick. It is the
 // difference between the owner changing their mind and a file going missing.
-pickFileEl.addEventListener('cancel', () => report('picked', { source: pickSource, n: 0, cancelled: true }));
+pickFileEl.addEventListener('cancel', () => {
+  pickAwaiting = false;
+  report('picked', { source: pickSource, n: 0, cancelled: true });
+});
+
+// Back in the page while a picker is still unanswered: if the input holds a
+// selection, take it now. The short delay lets a browser that does fire
+// `change` do so first, and the 300 ms floor keeps the focus the page may
+// report while the chooser itself is opening from reading an empty input.
+function pickReturned() {
+  if (!pickAwaiting || Date.now() - pickOpenedAt < 300) return;
+  setTimeout(() => {
+    if (!pickAwaiting) return;
+    const files = chosenFiles(pickFileEl.files);
+    if (!files.length) {
+      if (!pickReturnLogged) {
+        pickReturnLogged = true;
+        report('pick-return', { source: pickSource, files: 0 });
+      }
+      return;
+    }
+    pickTakenByReturn = true;
+    takePicked(files, 'return');
+  }, 150);
+}
+window.addEventListener('focus', pickReturned);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pickReturned(); });
 
 document.getElementById('paste').addEventListener('click', async () => {
   let text = '';
