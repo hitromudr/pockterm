@@ -4251,6 +4251,40 @@ describe('a new version on the server', () => {
   });
 });
 
+describe('a new version when the socket belongs to another host', () => {
+  let stand;
+  before(async () => { stand = await startStand(); });
+  after(async () => { await stand.stop(); });
+
+  test('the page asks its own origin, not only the socket host', async () => {
+    // A page served here can attach to a session on a peer host; its only
+    // socket is then opened to that peer, and the config frame names the
+    // peer's version. The origin's assets are what a reload fetches, so the
+    // page asks the origin itself: here no session is attached at all and
+    // there is no socket, yet the offer still comes.
+    const { page } = stand;
+    await page.context().route('**/js/app.js', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace(/APP_VERSION = '[^']+'/, "APP_VERSION = 'v0'");
+      await route.fulfill({ response: res, body });
+    });
+    let asked = 0;
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === '/api/version') asked++;
+    });
+    await page.goto(stand.base);
+    // The bar lives inside the terminal pane, which is hidden until a session
+    // is attached; with no socket at all it can be shown but not visible, so
+    // the state is what this checks.
+    await page.waitForFunction(() => !document.getElementById('update-bar').hidden, null, { timeout: 10000 });
+    const said = await page.locator('#update-text').textContent();
+    assert.match(said, /v0/, `the bar does not say what the page is running: ${said}`);
+    assert.ok(asked > 0, 'the page never asked its own origin for the version');
+    await page.context().unroute('**/js/app.js');
+    assert.deepEqual(stand.pageErrors, []);
+  });
+});
+
 describe('the folders of the projects root', () => {
   let stand;
   before(async () => { stand = await startStand({ sessions: ['demo'], projects: ['alpha', 'beta'] }); });

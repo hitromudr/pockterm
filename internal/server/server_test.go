@@ -1363,6 +1363,44 @@ func TestConfigFrameNamesThePageItServes(t *testing.T) {
 	}
 }
 
+func TestVersionEndpointNamesTheServedPage(t *testing.T) {
+	// The config frame reaches the page only down the socket of the host it is
+	// attached to; a page looking at a peer's session never hears its own
+	// origin. /api/version is the same answer asked of the origin over HTTP,
+	// which is what the page falls back to when the socket belongs to a peer.
+	opts := testOptions("s3cret")
+	opts.PageVersion = "1.22.6"
+	srv := httptest.NewServer(Handler(opts))
+	defer srv.Close()
+
+	res, err := http.Get(srv.URL + "/api/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status %d without a token, want 401", res.StatusCode)
+	}
+
+	res, err = http.Get(srv.URL + "/api/version?token=s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d, want 200", res.StatusCode)
+	}
+	var got struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != "1.22.6" {
+		t.Fatalf("version = %q, want 1.22.6", got.Version)
+	}
+}
+
 func TestConfigFrameIsSkippedWhenThereIsNothingToSay(t *testing.T) {
 	// A deployment with neither number configured must not send an empty frame
 	// the page would have to guard against.

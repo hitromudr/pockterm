@@ -239,6 +239,7 @@ type Peer struct {
 func Handler(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/peers", func(w http.ResponseWriter, r *http.Request) { servePeers(o, w, r) })
+	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { serveVersion(o, w, r) })
 	mux.Handle("/", o.Static)
 	mux.HandleFunc("/api/sessions", func(w http.ResponseWriter, r *http.Request) { serveSessions(o, w, r) })
 	mux.HandleFunc("/api/upload", func(w http.ResponseWriter, r *http.Request) { serveUpload(o, w, r) })
@@ -352,6 +353,26 @@ func servePeers(o Options, w http.ResponseWriter, r *http.Request) {
 		Self  string `json:"self"`
 		Hosts []Peer `json:"hosts"`
 	}{o.HostName, hosts})
+}
+
+// serveVersion names the page this binary serves. The config frame already
+// carries it, but only down the socket of the host the page is attached to:
+// when that host is another one (a peer's session in hand), the page's own
+// origin is never named — and its assets are what a reload takes. This is how
+// a page over there still hears that its own server is a new version.
+func serveVersion(o Options, w http.ResponseWriter, r *http.Request) {
+	if !authOK(o, r) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "get only", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(struct {
+		Version string `json:"version"`
+	}{o.PageVersion})
 }
 
 // DoorHandler is the nearer door's own listener: the terminal socket and

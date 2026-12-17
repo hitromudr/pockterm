@@ -2898,6 +2898,10 @@ function opened() {
   statusEl.hidden = true;
   retry = 1000;
   noteLink();
+  // A reconnect is what a restart of any host looks like from here; the
+  // origin's own version is asked again in case the socket belongs to a peer
+  // and the origin is the one that came back new.
+  checkServedVersion();
   sendResize();
   sendVisible();
   // Files shared from another app go into the first pane there is a socket
@@ -2961,7 +2965,10 @@ setInterval(checkLink, 2500);
 // nobody was looking, and the throttled clock of a backgrounded page cannot have
 // noticed. Ask at once instead of waiting for the next tick.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') checkLink();
+  if (document.visibilityState === 'visible') {
+    checkLink();
+    checkServedVersion(true);
+  }
 });
 
 // Server control frames: pong, error, the pane's copy-mode state, and a
@@ -6580,6 +6587,29 @@ function offerUpdate(served) {
 }
 
 const updateNowBtn = document.getElementById('update-now');
+// How often the origin's own version is asked for while the page is on screen.
+const SERVED_CHECK_MS = 15000;
+let servedCheckAt = 0;
+// The config frame names the version of the host the socket is opened to. When
+// that host is a peer (a session living there), the page's own origin is never
+// named — and its assets are what a reload takes. So the origin is asked over
+// HTTP as well; `force` skips the throttle for the moments a deploy is most
+// likely (a fresh page, the page coming back on screen, a reconnect), behind a
+// short floor of its own so a flapping socket cannot turn it into a poll.
+async function checkServedVersion(force = false) {
+  if (CELL || document.hidden) return;
+  const now = Date.now();
+  const gap = force ? 2000 : SERVED_CHECK_MS;
+  if (now - servedCheckAt < gap) return;
+  servedCheckAt = now;
+  try {
+    const res = await fetch(apiURL('', '/api/version', tokenQS), { cache: 'no-store' });
+    const type = res.headers.get('Content-Type') || '';
+    if (!res.ok || !type.includes('json')) return;
+    const answer = await res.json();
+    if (answer && typeof answer.version === 'string' && answer.version) offerUpdate(answer.version);
+  } catch (_) { /* an origin that did not answer offers nothing */ }
+}
 const updateCloseBtn = document.getElementById('update-close');
 keepsTerminalFocus(updateNowBtn);
 keepsTerminalFocus(updateCloseBtn);
@@ -8037,6 +8067,7 @@ async function init() {
   // here.
   await loadPeers();
   if (CELL) { attach(CELL); return; }
+  checkServedVersion(true);
   const params = new URLSearchParams(location.search);
   const asked = localName(params.get('session') || '', peers) || null;
   const shared = params.get('shared');
@@ -8087,3 +8118,6 @@ async function init() {
   if (pendingShared) toast('open a tab to attach what was shared');
 }
 init();
+// A deploy that restarts the origin while the attached host stays up drops no
+// socket here, so the page that is on screen still has to ask now and then.
+setInterval(() => { checkServedVersion(); }, 5000);
