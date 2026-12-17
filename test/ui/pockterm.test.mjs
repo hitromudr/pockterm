@@ -3546,9 +3546,9 @@ describe('attaching a file', () => {
     // Lit while it is open, like every other lever here.
     assert.equal(await page.locator('#pick.on').count(), 1);
 
-    // The camera first, and the gallery straight after it on purpose: one input
-    // serves all three, so `capture` is state left behind by whoever tapped
-    // last, and the gallery opening the camera is what that looks like.
+    // The camera first, and the gallery straight after it on purpose: each
+    // source carries its own file input with its own `accept`/`capture`, so a
+    // source left behind by the last tap cannot open the wrong app.
     const sources = [
       ['#attach-photo', 'image/*', 'environment'],
       ['#attach-image', 'image/*', null],
@@ -3561,17 +3561,18 @@ describe('attaching a file', () => {
         await page.waitForSelector('#attach-menu:not([hidden])');
       }
       // The picker is the app's business; what must hold here is that the
-      // source reaches the input at all, and with its own pair on it. The
-      // button stopped reaching it once already, when the bar's "do not take
-      // focus" rule was applied to a label around it. A desktop has no camera,
-      // so `capture` is asserted as the attribute and nothing more.
+      // source row reaches its own input, and that input carries its pair.
+      // A desktop has no camera, so `capture` is asserted as the attribute
+      // and nothing more.
       const asked = await page.evaluate((where) => new Promise((resolve) => {
-        const input = document.getElementById('pick-file');
+        const label = document.querySelector(where);
+        const input = label.querySelector('input[type=file]');
+        if (!input) { resolve({ accept: 'the source has no file input', capture: null }); return; }
         input.addEventListener('click', (e) => {
           e.preventDefault();
           resolve({ accept: input.accept, capture: input.getAttribute('capture') });
         }, { once: true });
-        document.querySelector(where).click();
+        label.click();
         setTimeout(() => resolve({ accept: 'the picker never opened', capture: null }), 1000);
       }), sel);
       assert.equal(asked.accept, accept, `${sel} opened the picker with accept=${JSON.stringify(asked.accept)}`);
@@ -3601,7 +3602,7 @@ describe('attaching a file', () => {
 
     await page.evaluate(() => {
       document.getElementById('toast').textContent = '';
-      document.getElementById('pick-file').dispatchEvent(new Event('change'));
+      document.querySelector('#attach-image .pick-file').dispatchEvent(new Event('change'));
     });
     await page.waitForFunction(
       () => /nothing came back/.test(document.getElementById('toast').textContent || ''),
@@ -3616,7 +3617,7 @@ describe('attaching a file', () => {
     const { page } = stand;
 
     // A picked file goes through the same upload as a paste.
-    await page.setInputFiles('#pick-file', {
+    await page.setInputFiles('#attach-image .pick-file', {
       name: 'shot.png',
       mimeType: 'image/png',
       buffer: Buffer.from(PNG_B64, 'base64'),
@@ -3640,9 +3641,9 @@ describe('attaching a file', () => {
     const { page } = stand;
 
     // The chooser is the app's business; stop it opening while keeping the
-    // click that sets accept/capture and arms the wait.
+    // click that arms the wait.
     await page.evaluate(() => {
-      document.getElementById('pick-file').addEventListener('click', (e) => e.preventDefault(), { once: true });
+      document.querySelector('#attach-image .pick-file').addEventListener('click', (e) => e.preventDefault(), { once: true });
       document.getElementById('toast').textContent = '';
     });
     await page.click('#pick');
@@ -3654,7 +3655,7 @@ describe('attaching a file', () => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const dt = new DataTransfer();
       dt.items.add(new File([bytes], 'silent.png', { type: 'image/png' }));
-      document.getElementById('pick-file').files = dt.files;
+      document.querySelector('#attach-image .pick-file').files = dt.files;
       // No change event: only the page coming back to the foreground.
       window.dispatchEvent(new Event('focus'));
     }, PNG_B64);
@@ -3665,21 +3666,40 @@ describe('attaching a file', () => {
     );
   });
 
-  test('the file input is in the layout, not display:none', async () => {
-    // 2026-12-17: on the installed PWA (Android 10, Chrome 159) a `hidden`
-    // file input did not open the system chooser — `pick` in the journal and
-    // nothing after it. A display:none input is what the attribute means.
+  test('every attach source is a file input laid over its label, not display:none', async () => {
+    // 2026-12-17: on the installed PWA (Android 10, Chrome 159) a `hidden` file
+    // input opened nothing, and one moved to 1px off-screen in the layout had
+    // its chooser cancelled the instant it opened. The tap must land on a real,
+    // on-screen input, and the input must be the box the thumb touches.
     await stand.open();
     await stand.attach();
     const { page } = stand;
-    const state = await page.evaluate(() => {
-      const el = document.getElementById('pick-file');
+    await page.click('#pick');
+    await page.waitForSelector('#attach-menu:not([hidden])');
+    const state = await page.evaluate(() => [...document.querySelectorAll('#attach-menu .attach-src')].map((label) => {
+      const el = label.querySelector('input[type=file]');
       const cs = getComputedStyle(el);
-      return { hidden: el.hasAttribute('hidden'), display: cs.display, rect: el.getBoundingClientRect().width };
-    });
-    assert.equal(state.hidden, false);
-    assert.notEqual(state.display, 'none');
-    assert.ok(state.rect >= 1, `the input must have a layout box, got ${state.rect}`);
+      const lr = label.getBoundingClientRect();
+      const ir = el.getBoundingClientRect();
+      const hit = document.elementFromPoint((lr.left + lr.right) / 2, (lr.top + lr.bottom) / 2);
+      return {
+        id: label.id,
+        hidden: el.hasAttribute('hidden'),
+        display: cs.display,
+        covers: ir.top <= lr.top + 1 && ir.bottom >= lr.bottom - 1
+          && ir.left <= lr.left + 1 && ir.right >= lr.right - 1,
+        onScreen: ir.width > 0 && ir.height > 0 && ir.top >= 0 && ir.bottom <= window.innerHeight,
+        hit: hit === el,
+      };
+    }));
+    assert.equal(state.length, 4);
+    for (const s of state) {
+      assert.equal(s.hidden, false, `${s.id}: the input is hidden`);
+      assert.notEqual(s.display, 'none', `${s.id}: the input is display:none`);
+      assert.ok(s.covers, `${s.id}: the input does not cover its label`);
+      assert.ok(s.onScreen, `${s.id}: the input is not on screen`);
+      assert.ok(s.hit, `${s.id}: a tap on the label does not land on the input`);
+    }
   });
 
   test('a picked video is uploaded', async () => {
@@ -3701,7 +3721,7 @@ describe('attaching a file', () => {
       ]),
       Buffer.alloc(64),
     ]);
-    await page.setInputFiles('#pick-file', {
+    await page.setInputFiles('#attach-video .pick-file', {
       name: 'VID_20260825_120958.mp4',
       mimeType: 'video/mp4',
       buffer: mp4,
@@ -3838,7 +3858,7 @@ describe('attaching a file', () => {
     // The pane runs `cat`, so what is typed comes back on the screen and the two
     // paths can be read off it.
     await page.click('#term');
-    await page.setInputFiles('#pick-file', ['one.png', 'two.png'].map((name) => ({
+    await page.setInputFiles('#attach-image .pick-file', ['one.png', 'two.png'].map((name) => ({
       name, mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64'),
     })));
 
@@ -3871,7 +3891,7 @@ describe('attaching a file', () => {
     const { page } = stand;
 
     await page.click('#term');
-    await page.setInputFiles('#pick-file', {
+    await page.setInputFiles('#attach-doc .pick-file', {
       name: 'заметки по стенду.md',
       mimeType: 'text/markdown',
       buffer: Buffer.from('# note\n\nbody of the note\n'),
@@ -3911,7 +3931,7 @@ describe('attaching a file', () => {
       ? readdirSync(stand.uploads).filter((f) => f.endsWith(ext)) : []);
     const before = has('.txt').length;
     await page.click('#term');
-    await page.setInputFiles('#pick-file', [
+    await page.setInputFiles('#attach-doc .pick-file', [
       { name: 'first.txt', mimeType: 'text/plain', buffer: Buffer.from('first note\n') },
       { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('second note\n') },
       { name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64') },

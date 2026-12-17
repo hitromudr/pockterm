@@ -1648,6 +1648,7 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
    Russian prose to an agent, and prose is not a control. */
 #keybar button,
 #modebar button,
+#modebar #attach-menu .attach-src,
 #quickbar button,
 #selbar button,
 #pager button,
@@ -1948,8 +1949,7 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
 /* Under the key bar this row is its third row, not a bar of its own: two
    paddings stacked put 12px between the keys and Paste against the grid's 4px,
    and the screen read as two rows with a separate one under them. The key bar
-   keeps the grid's gap at its bottom, this row takes nothing on top. `~` and not
-   `+`: the file input and ▴ stand between them, hidden. */
+   keeps the grid's gap at its bottom, this row takes nothing on top. */
 #keybar:not([hidden]) { padding-bottom: 4px; }
 #keybar:not([hidden]) ~ #modebar { padding-top: 0; }
 #modebar #select, #modebar #mode, #modebar #paste { font-size: 17px; }
@@ -1959,18 +1959,13 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
    every guess in this file about how tall the bars are has cost a release —
    the pager was pinned 64px above the bottom and ended up on the composer's ▶.
    Above the scrim (12) for the same reason the presets popup is. */
-/* The clip's file input stays in the layout on purpose: `display: none`
-   (the `hidden` attribute) stopped the installed PWA on Android 10 / Chrome
-   159 from opening the system chooser — the journal had `pick` and nothing
-   after it. One transparent pixel off-screen is still a real control. */
-#pick-file {
-  position: fixed;
-  left: -9999px;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
+/* Each clip source is a label with its own file input laid over the whole of
+   it: the tap lands on the input itself, and the chooser opens from a real
+   gesture on the control. On 2026-12-17 the Android 10 / Chrome 159 installed
+   PWA did nothing for a display:none field opened by input.click(), and
+   cancelled the chooser at once when that field was put off-screen in the
+   layout (left: -9999px). The input is transparent, not hidden: its box is
+   the size of the label, so a thumb never has to find a 1px target. */
 #modebar #attach-menu {
   position: absolute;
   right: 6px;
@@ -1986,10 +1981,12 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
   border: 1px solid #2a3345;
   border-radius: 10px;
 }
-/* Two ids deep on purpose: `#modebar button` matches these as well, and equal
-   specificity would leave the answer to whichever rule was written last. */
-#modebar #attach-menu button {
+/* Two ids deep on purpose: `#modebar #attach-menu` and the row rule this one
+   used to mirror — the menu hangs in the bar and its rows mimic the buttons. */
+#modebar #attach-menu .attach-src {
+  position: relative;
   flex: 0 0 auto;
+  display: block;
   padding: 12px 10px;
   font-size: 15px;
   text-align: left;
@@ -1997,8 +1994,19 @@ button.folder .meta { font-size: 13px; color: #8b93a7; }
   background: #232a38;
   border: none;
   border-radius: 8px;
+  overflow: hidden;
 }
-#modebar #attach-menu button:active { background: #3a4458; }
+#modebar #attach-menu .attach-src:active { background: #3a4458; }
+#modebar #attach-menu .attach-src .pick-file {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 /* Not a control: what is running, for when something looks stale. */
 #versions {
   flex: 0 0 auto;

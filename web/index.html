@@ -484,14 +484,6 @@
       <button data-key="enter">&#9166;</button>
       <button id="hide" title="Hide the bars">&#9662;</button>
     </div>
-    <!-- `multiple`: several screenshots make one message, and on a phone this
-         picker is the only path that can carry more than one of them.
-         `accept` is set on the way in, by whichever source the clip was asked
-         for — see #attach-menu below. Not `hidden`: on the phone's Chrome
-         (Android 10, Chrome 159, installed PWA) a display:none input did not
-         open the system chooser at all — `pick` in the journal and nothing
-         after it. Kept in the layout and hidden by #pick-file in app.css. -->
-    <input id="pick-file" type="file" multiple tabindex="-1">
     <div id="modebar">
       <button id="select" title="Select text">&#9986;</button>
       <!-- Pasting has nothing to do with selecting: it lived inside the
@@ -506,9 +498,7 @@
       <button data-key="end" title="End">End</button>
       <!-- An Android screenshot is a file, not clipboard content, so the
            only way to attach one is to pick it — and a document has no other
-           way in at all. A button rather than a label around the input: the
-           bar's buttons are told not to take focus, and on a label that also
-           swallowed the click that opens the picker. -->
+           way in at all. -->
       <button id="pick" title="Attach a file">&#128206;</button>
       <!-- Four sources, one clip. Which app Android offers is decided by
            `accept` and `capture`, and no single pair asks for all of them: with
@@ -516,16 +506,21 @@
            reached at all, `video/*` opens the same gallery on the films, without
            either the file manager opens and a screenshot is three taps in, and
            `capture` skips the chooser altogether and opens the camera. So the
-           clip asks first, and each answer opens the same input with its own
-           pair.
+           clip asks first, and each source carries its own file input.
+           The input covers its label in full (app.css) so the tap lands on the
+           input itself — the browser opens the chooser from a real gesture on
+           the control, not from a scripted click on a field hidden elsewhere:
+           on 2026-12-17 the Android 10 / Chrome 159 installed PWA did nothing
+           for a display:none field and cancelled an off-screen one the instant
+           it opened. `multiple`: several screenshots make one message.
            Drawn over the terminal rather than in the flow, like every other
            panel here: a row appearing above the bar would shorten the pane and
            tmux would redraw to the new height. -->
       <div id="attach-menu" hidden>
-        <button id="attach-photo" type="button">&#128247; Снять фото</button>
-        <button id="attach-image" type="button">&#128444;&#65039; Картинки</button>
-        <button id="attach-video" type="button">&#127916; Видео</button>
-        <button id="attach-doc" type="button">&#128196; Документы</button>
+        <label id="attach-photo" class="attach-src">&#128247; Снять фото<input class="pick-file" type="file" accept="image/*" capture="environment" multiple tabindex="-1"></label>
+        <label id="attach-image" class="attach-src">&#128444;&#65039; Картинки<input class="pick-file" type="file" accept="image/*" multiple tabindex="-1"></label>
+        <label id="attach-video" class="attach-src">&#127916; Видео<input class="pick-file" type="file" accept="video/*" multiple tabindex="-1"></label>
+        <label id="attach-doc" class="attach-src">&#128196; Документы<input class="pick-file" type="file" multiple tabindex="-1"></label>
       </div>
       <button id="mode" title="Prompt mode">&#128172;</button>
     </div>

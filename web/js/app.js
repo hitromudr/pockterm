@@ -4155,7 +4155,6 @@ const selbarEl = document.getElementById('selbar');
 const selectBtn = document.getElementById('select');
 const snapshotEl = document.getElementById('snapshot');
 const pasteTargetEl = document.getElementById('paste-target');
-const pickFileEl = document.getElementById('pick-file');
 const toastEl = document.getElementById('toast');
 
 // Quick macros for prompt mode. "accept" is right-arrow + Enter — one tap
@@ -5838,19 +5837,14 @@ pasteTargetEl.addEventListener('blur', () => {
 // first: a phone shoots several megabytes a second, so 20 MB is a short clip,
 // and the refusal is the server's own words rather than anything guessed here.
 //
-// Each answer sets the pair and opens the **same** input: two inputs would be
-// two answers to what has just been picked, and `change` fires on whichever was
-// used. One input means the pair is state that outlives the tap, so every
-// source sets **both** halves — `capture` is removed rather than left empty,
-// or the gallery would open the camera for whoever chose it last. The picker is
-// opened from inside the tap on the source, a browser handing a file chooser to
-// a gesture and to nothing else.
-const ATTACH_SOURCES = [
-  ['attach-photo', 'image/*', 'environment'],
-  ['attach-image', 'image/*', ''],
-  ['attach-video', 'video/*', ''],
-  ['attach-doc', '', ''],
-];
+// Each source is a label whose own file input lies over it (index.html,
+// app.css), so the tap is the browser's own click on the input: the chooser
+// opens from a real gesture with `accept`/`capture` already on the field.
+// One shared input with the pair set in a click handler was the path the
+// phone refused on 2026-12-17 — `input.click()` on a display:none field did
+// nothing, then an off-screen field in the layout had its chooser cancelled
+// the instant it opened.
+const pickInputs = [...document.querySelectorAll('#attach-menu .pick-file')];
 keepsTerminalFocus(pickBtn);
 pickBtn.addEventListener('click', () => {
   // Measured in the journal over the week to 2026-08-25: `attach-image` is the
@@ -5872,6 +5866,7 @@ pickBtn.addEventListener('click', () => {
 // `pick` with nothing after it is the app never handing the page an answer at
 // all, which is its own diagnosis.
 let pickSource = '';
+let pickInputEl = null;
 // A chooser that comes back without an answer. Reported from the owner's
 // phone (2026-12-17, Android 10 Chrome 159 PWA): every source opened its
 // picker and a file was picked, yet neither `change` nor `cancel` reached the
@@ -5884,22 +5879,49 @@ let pickAwaiting = false;
 let pickReturnLogged = false;
 let pickTakenByReturn = false;
 
-for (const [id, accept, capture] of ATTACH_SOURCES) {
-  const b = document.getElementById(id);
-  keepsTerminalFocus(b);
-  b.addEventListener('click', () => {
-    pickFileEl.accept = accept;
-    if (capture) pickFileEl.setAttribute('capture', capture);
-    else pickFileEl.removeAttribute('capture');
-    pickSource = id;
+for (const input of pickInputs) {
+  const label = input.closest('.attach-src');
+  const source = label.id;
+  keepsTerminalFocus(input);
+  input.addEventListener('click', (e) => {
+    pickSource = source;
+    pickInputEl = input;
     pickOpenedAt = Date.now();
     pickAwaiting = true;
     pickReturnLogged = false;
     pickTakenByReturn = false;
-    report('pick', { source: id, accept, capture });
-    releaseForBarKey(b);
-    showTermPopup(null);
-    pickFileEl.click();
+    // `trusted`/`activation` say whether the chooser was asked by a real tap
+    // with user activation — the difference between a scripted click the
+    // browser may refuse and a gesture it will hand the chooser to.
+    report('pick', {
+      source,
+      accept: input.accept,
+      capture: input.getAttribute('capture') || '',
+      trusted: e.isTrusted,
+      activation: navigator.userActivation ? navigator.userActivation.isActive : null,
+    });
+    releaseForBarKey(input);
+    // Not hidden in this dispatch: the field lives inside the menu, and hiding
+    // the menu takes the input out of the layout before the browser's own
+    // default action has opened the chooser.
+    setTimeout(() => { if (termPopup === 'attach') showTermPopup(null); }, 0);
+  });
+  input.addEventListener('change', () => {
+    pickSource = source;
+    pickInputEl = input;
+    const files = chosenFiles(input.files);
+    // The return check may have taken the selection already; the `change` that
+    // arrives after it is an echo with nothing on the input.
+    if (!files.length && pickTakenByReturn) { pickTakenByReturn = false; pickAwaiting = false; return; }
+    pickTakenByReturn = false;
+    takePicked(files);
+  });
+  // Chrome fires this when the chooser is dismissed without a pick. It is the
+  // difference between the owner changing their mind and a file going missing;
+  // `after` tells a chooser dismissed at once from one the owner closed.
+  input.addEventListener('cancel', () => {
+    pickAwaiting = false;
+    report('picked', { source, n: 0, cancelled: true, after: Date.now() - pickOpenedAt });
   });
 }
 
@@ -5908,7 +5930,7 @@ function takePicked(files, how) {
   report('picked', how
     ? { source: pickSource, n: files.length, via: how }
     : { source: pickSource, n: files.length });
-  pickFileEl.value = ''; // so picking the same file twice fires again
+  if (pickInputEl) pickInputEl.value = ''; // so picking the same file twice fires again
   // An answer with no file in it is not the same as no answer, and from a thumb
   // both look like the tap did nothing. `attachFiles` returns on an empty list
   // by design — it is called from a paste and a drop as well — so the one path
@@ -5917,21 +5939,6 @@ function takePicked(files, how) {
   attachFiles(files);
 }
 
-pickFileEl.addEventListener('change', () => {
-  const files = chosenFiles(pickFileEl.files);
-  // The return check may have taken the selection already; the `change` that
-  // arrives after it is an echo with nothing on the input.
-  if (!files.length && pickTakenByReturn) { pickTakenByReturn = false; pickAwaiting = false; return; }
-  pickTakenByReturn = false;
-  takePicked(files);
-});
-// Chrome fires this when the chooser is dismissed without a pick. It is the
-// difference between the owner changing their mind and a file going missing.
-pickFileEl.addEventListener('cancel', () => {
-  pickAwaiting = false;
-  report('picked', { source: pickSource, n: 0, cancelled: true });
-});
-
 // Back in the page while a picker is still unanswered: if the input holds a
 // selection, take it now. The short delay lets a browser that does fire
 // `change` do so first, and the 300 ms floor keeps the focus the page may
@@ -5939,8 +5946,8 @@ pickFileEl.addEventListener('cancel', () => {
 function pickReturned() {
   if (!pickAwaiting || Date.now() - pickOpenedAt < 300) return;
   setTimeout(() => {
-    if (!pickAwaiting) return;
-    const files = chosenFiles(pickFileEl.files);
+    if (!pickAwaiting || !pickInputEl) return;
+    const files = chosenFiles(pickInputEl.files);
     if (!files.length) {
       if (!pickReturnLogged) {
         pickReturnLogged = true;
