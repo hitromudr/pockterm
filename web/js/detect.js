@@ -253,7 +253,7 @@ function indentOf(line) {
 // the column its number sits in, while a numbered list in prose has its text
 // back at the margin.
 //
-// `flush` is that rule's one exception, and it is measured rather than argued.
+// `flush` is the checkbox exception, and it is measured rather than argued.
 // A question that takes several answers draws its descriptions at the very column
 // its numbers sit in — captured off a real pane, where `  2. [ ] …` and the three
 // lines describing option 1 all start at column 2. Under the strict rule the run
@@ -262,7 +262,11 @@ function indentOf(line) {
 // checkbox is what buys the exception. It is a widget rather than prose, and a
 // paragraph at the margin is still not a description — `<` keeps that case, which
 // is what the fixture with a paragraph under a pointer holds this to.
-function continues(between, indent, flush) {
+//
+// Antigravity's ASCII `>` list is a separate exception: its wraps sit at the
+// number's column or at the left margin. It still needs the navigation footer in
+// `widget`, so a numbered Markdown blockquote does not become a menu.
+function continues(between, indent, flush, flat) {
   for (const line of between) {
     // A rule across the menu ends the list rather than dividing it.
     //
@@ -283,7 +287,8 @@ function continues(between, indent, flush) {
     // A rule or an empty box row is chrome, not content.
     if (!boxGlyphs(line)) continue;
     if (OPTION.test(line)) return false;
-    if (flush ? indentOf(line) < indent : indentOf(line) <= indent) return false;
+    const at = indentOf(line);
+    if ((at < indent && (!flat || at !== 0)) || (at === indent && !flush && !flat)) return false;
   }
   return true;
 }
@@ -464,7 +469,7 @@ function widen(rows, best) {
       if (!rows[k].trim() || RULE.test(rows[k]) || NAVIGATION.test(rows[k])) break;
       if (OPTION.test(rows[k])) break;
       const at = indentOf(rows[k]);
-      if (at < indent || (at === indent && !best.flat)) break;
+      if ((at < indent && (!best.flat || at !== 0)) || (at === indent && !best.flat)) break;
       last = k;
     }
     const parts = [];
@@ -590,7 +595,7 @@ export function detectQuestion(lines) {
     // number is counted from the option before it rather than from the length
     // of the run, because a run no longer has to start at 1 — see below.
     if (run && Number(m[2]) === Number(run.opts[run.opts.length - 1].key) + 1
-        && continues(rows.slice(run.last + 1, i), run.indent, run.flush || run.flat)) {
+        && continues(rows.slice(run.last + 1, i), run.indent, run.flush, run.flat)) {
       const o = option(m);
       run.opts.push(o);
       run.pointers.push(POINTER.test(m[1]));
@@ -639,8 +644,8 @@ export function detectQuestion(lines) {
   // A two-column menu is read back in full before anything else is asked of it:
   // its labels wrap, its pointer is not on the line its number is, and where the
   // list ends is further down than the numbers say. Antigravity's `>` list needs
-  // the same joining for continuations flush with the number: they are the rest
-  // of the label, not a description under it.
+  // the same joining for continuations at the number's column or the left margin:
+  // they are the rest of the label, not a description under it.
   const tail = pcol < 0 && !best.flat ? best.last : widen(rows, best);
   if (pcol < 0 && !best.flat) describe(rows, best);
 

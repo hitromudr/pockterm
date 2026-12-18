@@ -490,3 +490,14 @@ of them. That exception needs the navigation footer before the run counts as a w
 so a numbered Markdown blockquote does not become a menu. `↑/↓ Navigate` is now one of
 the footer shapes, which makes `navigate: 'arrows'`; the existing two-write walk and
 Enter then press what the menu says it takes.
+
+**At 52 columns the continuation is at column zero, and the first fix still drew
+nothing.** The next `Run this command?` on the same session wrapped `commands that start
+with 'git commit'` and `with 'git commit' (Persist to settings.json)` at the left margin,
+not at the numbers' column (`paste-20261218-195750-3684065852-1000009036.jpg`). The old
+rule split the run between options 2 and 3; neither half passed `widget`, so the row was
+absent even after the phone loaded 1.22.10. The flat exception therefore accepts a wrap at
+the left margin as well as at the number's column, in `continues` and `widen` alike. The
+navigation-footer requirement is unchanged and is what keeps prose out. Both widths are
+shared fixtures; the browser test draws the 52-column one and checks the same four labels
+and the arrow/Enter writes.

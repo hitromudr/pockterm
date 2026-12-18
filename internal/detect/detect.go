@@ -106,7 +106,7 @@ type run struct {
 	last   int  // where the last option was found; the gap is measured from it
 	indent int  // the column the numbers sit in, which continuations sit past
 	flush  bool // ...unless the option carries a checkbox; see continues
-	flat   bool // Antigravity wraps an option at the number's own column
+	flat   bool // Antigravity wraps an option at the number's column or the left margin
 	opts   []Option
 	chrome bool
 	// What of that chrome says widget rather than output: a pointer at an
@@ -263,7 +263,7 @@ func widen(rows []string, r *run) {
 				break
 			}
 			at := indentOf(rows[k])
-			if at < indent || (at == indent && !r.flat) {
+			if (at < indent && (!r.flat || at != 0)) || (at == indent && !r.flat) {
 				break
 			}
 			last = k
@@ -351,7 +351,7 @@ func Question(lines []string) *Menu {
 		// between it and the previous option belongs to that option. Counted from
 		// the option before it rather than from the length of the run, because a
 		// run no longer has to start at 1 — see below.
-		if cur != nil && m[2] == nextKey(cur.opts) && continues(rows[cur.last+1:i], cur.indent, cur.flush || cur.flat) {
+		if cur != nil && m[2] == nextKey(cur.opts) && continues(rows[cur.last+1:i], cur.indent, cur.flush, cur.flat) {
 			shown, boxed := unbox(label(text))
 			cur.opts = append(cur.opts, Option{Key: m[2], Label: shown})
 			cur.at = append(cur.at, i)
@@ -389,8 +389,8 @@ func Question(lines []string) *Menu {
 	}
 	// A two-column menu is read back in full before anything is asked of it: its
 	// labels wrap, and its numbers sit inside the wrap. Antigravity's `>` list
-	// needs the same joining for continuations flush with the number: they are
-	// the rest of the label, not a description under it.
+	// needs the same joining for continuations at the number's column or the left
+	// margin: they are the rest of the label, not a description under it.
 	if pcol >= 0 || best.flat {
 		widen(rows, best)
 	}
@@ -477,7 +477,7 @@ func nextKey(opts []Option) string {
 // text back at the margin. That, and each line the run swallows must not itself
 // be a numbered option — 1, 5, 2 is not a menu whatever the indentation says.
 //
-// flush is that rule's one exception, and it is measured rather than argued. A
+// flush is the checkbox exception, and it is measured rather than argued. A
 // question that takes several answers draws its descriptions at the very column
 // its numbers sit in — captured off a real pane at 51 columns, where the option
 // lines and the three lines describing the one above them all start at column 2.
@@ -485,7 +485,11 @@ func nextKey(opts []Option) string {
 // buttons on the phone, left its tab neutral and raised no notification. The
 // checkbox is what buys the exception: it is a widget rather than prose, and a
 // paragraph back at the margin is still not a description.
-func continues(between []string, indent int, flush bool) bool {
+//
+// Antigravity's ASCII `>` list is a separate exception: its wraps sit at the
+// number's column or at the left margin. It still needs the navigation footer in
+// widget, so a numbered Markdown blockquote does not become a menu.
+func continues(between []string, indent int, flush bool, flat bool) bool {
 	for _, line := range between {
 		// A rule across the menu ends the list rather than dividing it.
 		//
@@ -507,7 +511,7 @@ func continues(between []string, indent int, flush bool) bool {
 		if option.MatchString(line) {
 			return false
 		}
-		if in := indentOf(line); in < indent || (in == indent && !flush) {
+		if in := indentOf(line); (in < indent && (!flat || in != 0)) || (in == indent && !flush && !flat) {
 			return false
 		}
 	}

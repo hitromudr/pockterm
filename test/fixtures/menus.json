@@ -1002,6 +1002,46 @@
         "cursor": 0,
         "navigate": "arrows"
       }
+    },
+    {
+      "name": "Antigravity wraps its answers to the left margin",
+      "_why": "Captured off anabasis-meta@s8 on 2026-12-18 at 52 columns. Unlike the 51-column capture above, these continuations begin at column zero rather than at the number's column. The ASCII-pointer rule rejected them, split the four-option list in two and drew no buttons at all even on pockterm 1.22.10 (paste-20261218-195750-3684065852-1000009036.jpg).",
+      "lines": [
+        "Run this command?",
+        "> 1. Yes, run command",
+        "  2. Yes, and always allow in this conversation for",
+        "commands that start with 'git commit'",
+        "  3. Yes, and always allow for commands that start",
+        "with 'git commit' (Persist to settings.json)",
+        "  4. No, cancel",
+        "",
+        "  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand comm",
+        "wk 33/31% | ctx 52% | dms@s8:~/work/anabasis (develo",
+        "⏵ auto mode on"
+      ],
+      "expect": {
+        "prompt": "Run this command?",
+        "options": [
+          {
+            "key": "1",
+            "label": "Yes, run command"
+          },
+          {
+            "key": "2",
+            "label": "Yes, and always allow in this conversation for commands that start with 'git commit'"
+          },
+          {
+            "key": "3",
+            "label": "Yes, and always allow for commands that start with 'git commit' (Persist to settings.json)"
+          },
+          {
+            "key": "4",
+            "label": "No, cancel"
+          }
+        ],
+        "cursor": 0,
+        "navigate": "arrows"
+      }
     }
   ]
 }

@@ -5417,16 +5417,16 @@ describe('the answer buttons and the pane they are read from', () => {
 
   test('Antigravity keeps its wrapped answers whole and takes arrows', async () => {
     // The host read this question at 211 columns and raised the tab's `!`; the
-    // phone's continuations broke the browser's run, and its footer was read as
-    // digits. Draw the shared fixture through the real terminal rather than only
-    // asking the parser: the labels on the buttons and the bytes on the socket are
-    // the two things the owner needed from it.
+    // phone's left-margin continuations broke the browser's run altogether.
+    // Draw the shared fixture through the real terminal rather than only asking
+    // the parser: the labels on the buttons and the bytes on the socket are the
+    // two things the owner needed from it.
     await recordFrames();
     await stand.open();
     const { page } = stand;
     const fixture = JSON.parse(readFileSync(
       new URL('../fixtures/menus.json', import.meta.url), 'utf8'))
-      .cases.find((c) => c.name === "Antigravity wraps its answers at a phone's width");
+      .cases.find((c) => c.name === 'Antigravity wraps its answers to the left margin');
     const tty = stand.tmux(['display-message', '-p', '-t', 'demo', '#{pane_tty}']).trim();
     const draw = (on) => {
       const lines = fixture.lines.map((line) => {
