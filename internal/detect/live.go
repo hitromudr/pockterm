@@ -76,6 +76,13 @@ var liveInterrupt = regexp.MustCompile(`(?i)esc (?:to )?interrupt`)
 // range, against a notification saying the opposite of what is true.
 var liveSpinner = regexp.MustCompile(`^[\s│]*[✻✽✶✢✳✱✧✺*·][^\p{L}]*\p{L}[^…]*…`)
 
+// Antigravity uses the other spinner alphabet and the other ellipsis:
+// `⣟ Running command...`, sometimes with the elapsed seconds after it. Captured
+// off anabasis-meta@a6 on 2026-12-18. Keep this separate from liveSpinner rather
+// than allowing ASCII dots after every star: a markdown bullet is cheap prose,
+// a braille animation frame is not.
+var liveBraille = regexp.MustCompile(`^[\s│]*[⠁-⣿][^\p{L}]*\p{L}[^…]*(?:…|\.\.\.)`)
+
 // The fourth reading, and the only one that names words: a turn held up by the
 // network. While the agent retries a request it draws this in the counter's
 // place, and the counter itself is gone —
@@ -155,7 +162,7 @@ func Live(lines []string) bool {
 		}
 		seen++
 		if liveCounter.MatchString(line) || liveInterrupt.MatchString(line) ||
-			liveSpinner.MatchString(line) || liveRetry.MatchString(line) {
+			liveSpinner.MatchString(line) || liveBraille.MatchString(line) || liveRetry.MatchString(line) {
 			return true
 		}
 	}

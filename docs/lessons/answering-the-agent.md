@@ -454,3 +454,39 @@ JS-only like `navigate`.
 
 The button wraps the label and the description rather than cutting them with an ellipsis:
 a truncated description is the same trip back up the pane.
+
+## Antigravity wraps the answer itself, flush with the number (2026-12-18)
+
+Reported from `anabasis-meta@s8` as no question on the phone while the tab was blue and
+carried `!` (`paste-20261218-185803-1949600470-1000009033.jpg`). The live pane at 211
+columns had a four-option `Run this command?` prompt, which is why the host could claim
+it. At the phone's 51 columns the second and third options wrap, and their continuations
+start at the very column the numbers occupy:
+
+```
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for
+  commands that start with
+  'tools/pilot-models/gpu-queue'
+  3. Yes, and always allow for commands that start
+  with 'tools/pilot-models/gpu-queue' (Persist to
+  settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+```
+
+Two readings were wrong. `continues` treated each flush continuation as a paragraph and
+broke the run; the old JS detector returned only options 1 and 2, the second truncated at
+"conversation for". And `NAVIGATION` knew `to navigate` but not Antigravity's `↑/↓
+Navigate`, so even the options it did return were answered with digits the footer does
+not offer. The shared fixture holds these four captured labels in their 51-column wrap;
+it failed on both old implementations.
+
+An ASCII `>` pointer marks the run as `flat`: equal-indent continuations belong to the
+option and `widen` joins them into its label rather than `describe` making a description
+of them. That exception needs the navigation footer before the run counts as a widget,
+so a numbered Markdown blockquote does not become a menu. `↑/↓ Navigate` is now one of
+the footer shapes, which makes `navigate: 'arrows'`; the existing two-write walk and
+Enter then press what the menu says it takes.

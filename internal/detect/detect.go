@@ -70,7 +70,8 @@ var (
 	// presses nothing and so does not read them; the line is recognised because
 	// it ends the list of options, which is where a wrapped label stops.
 	// opencode 2.3: "↑↓ select  enter submit  esc dismiss".
-	navigation = regexp.MustCompile(`(?i)(enter to select|to navigate|↑↓ select|enter submit)`)
+	// Antigravity: "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command".
+	navigation = regexp.MustCompile(`(?i)(enter to select|to navigate|↑/↓\s*navigate|↑↓ select|enter submit)`)
 	// The corners and tees of a box drawn beside the options — see
 	// previewColumn. "│" is left out on purpose: a prompt drawn in a box has
 	// one down both edges, and every boxed menu would look like this one.
@@ -105,6 +106,7 @@ type run struct {
 	last   int  // where the last option was found; the gap is measured from it
 	indent int  // the column the numbers sit in, which continuations sit past
 	flush  bool // ...unless the option carries a checkbox; see continues
+	flat   bool // Antigravity wraps an option at the number's own column
 	opts   []Option
 	chrome bool
 	// What of that chrome says widget rather than output: a pointer at an
@@ -257,8 +259,11 @@ func widen(rows []string, r *run) {
 		last := r.at[j]
 		for k := r.at[j] + 1; k < stop; k++ {
 			if strings.TrimSpace(rows[k]) == "" || rule.MatchString(rows[k]) ||
-				navigation.MatchString(rows[k]) || option.MatchString(rows[k]) ||
-				indentOf(rows[k]) <= indent {
+				navigation.MatchString(rows[k]) || option.MatchString(rows[k]) {
+				break
+			}
+			at := indentOf(rows[k])
+			if at < indent || (at == indent && !r.flat) {
 				break
 			}
 			last = k
@@ -346,7 +351,7 @@ func Question(lines []string) *Menu {
 		// between it and the previous option belongs to that option. Counted from
 		// the option before it rather than from the length of the run, because a
 		// run no longer has to start at 1 — see below.
-		if cur != nil && m[2] == nextKey(cur.opts) && continues(rows[cur.last+1:i], cur.indent, cur.flush) {
+		if cur != nil && m[2] == nextKey(cur.opts) && continues(rows[cur.last+1:i], cur.indent, cur.flush || cur.flat) {
 			shown, boxed := unbox(label(text))
 			cur.opts = append(cur.opts, Option{Key: m[2], Label: shown})
 			cur.at = append(cur.at, i)
@@ -373,6 +378,7 @@ func Question(lines []string) *Menu {
 		closeRun()
 		shown, boxed := unbox(label(text))
 		cur = &run{start: i, last: i, indent: indentOf(line), flush: boxed,
+			flat: strings.Contains(m[1], ">"),
 			opts: []Option{{Key: m[2], Label: shown}}, chrome: hasChrome,
 			pointed: pointed, beside: beside,
 			at: []int{i}, glued: []bool{glued}}
@@ -382,8 +388,10 @@ func Question(lines []string) *Menu {
 		return nil
 	}
 	// A two-column menu is read back in full before anything is asked of it: its
-	// labels wrap, and its numbers sit inside the wrap.
-	if pcol >= 0 {
+	// labels wrap, and its numbers sit inside the wrap. Antigravity's `>` list
+	// needs the same joining for continuations flush with the number: they are
+	// the rest of the label, not a description under it.
+	if pcol >= 0 || best.flat {
 		widen(rows, best)
 	}
 
@@ -409,6 +417,9 @@ func Question(lines []string) *Menu {
 // or says under itself how it is answered, and a two-column menu has its preview
 // beside it; a boxed run with none of the three is output.
 func widget(rows []string, r *run) bool {
+	if r.flat && !saysHow(rows, r.last) {
+		return false
+	}
 	return r.chrome && (r.pointed || r.beside || saysHow(rows, r.last))
 }
 

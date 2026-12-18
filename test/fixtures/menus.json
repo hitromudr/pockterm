@@ -961,6 +961,47 @@
           null
         ]
       }
+    },
+    {
+      "name": "Antigravity wraps its answers at a phone's width",
+      "_why": "Captured off anabasis-meta@s8 on 2026-12-18. At 211 columns all four options fit on one line and the host sees the question; at the phone's 51 columns the continuations start at the same column as the numbers, so the page used to break the run at option 2 and draw truncated choices while the tab carried its `!`. Antigravity's footer also says `↑/↓ Navigate`, not `to navigate`: these options take arrows and Enter, not digits.",
+      "lines": [
+        "Run this command?",
+        "> 1. Yes, run command",
+        "  2. Yes, and always allow in this conversation for",
+        "  commands that start with",
+        "  'tools/pilot-models/gpu-queue'",
+        "  3. Yes, and always allow for commands that start",
+        "  with 'tools/pilot-models/gpu-queue' (Persist to",
+        "  settings.json)",
+        "  4. No, cancel",
+        "",
+        "  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command",
+        "⏵ auto mode on"
+      ],
+      "expect": {
+        "prompt": "Run this command?",
+        "options": [
+          {
+            "key": "1",
+            "label": "Yes, run command"
+          },
+          {
+            "key": "2",
+            "label": "Yes, and always allow in this conversation for commands that start with 'tools/pilot-models/gpu-queue'"
+          },
+          {
+            "key": "3",
+            "label": "Yes, and always allow for commands that start with 'tools/pilot-models/gpu-queue' (Persist to settings.json)"
+          },
+          {
+            "key": "4",
+            "label": "No, cancel"
+          }
+        ],
+        "cursor": 0,
+        "navigate": "arrows"
+      }
     }
   ]
 }

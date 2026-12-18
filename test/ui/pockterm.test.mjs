@@ -5415,6 +5415,57 @@ describe('the answer buttons and the pane they are read from', () => {
     assert.ok(fits, 'the description is cut rather than wrapped');
   });
 
+  test('Antigravity keeps its wrapped answers whole and takes arrows', async () => {
+    // The host read this question at 211 columns and raised the tab's `!`; the
+    // phone's continuations broke the browser's run, and its footer was read as
+    // digits. Draw the shared fixture through the real terminal rather than only
+    // asking the parser: the labels on the buttons and the bytes on the socket are
+    // the two things the owner needed from it.
+    await recordFrames();
+    await stand.open();
+    const { page } = stand;
+    const fixture = JSON.parse(readFileSync(
+      new URL('../fixtures/menus.json', import.meta.url), 'utf8'))
+      .cases.find((c) => c.name === "Antigravity wraps its answers at a phone's width");
+    const tty = stand.tmux(['display-message', '-p', '-t', 'demo', '#{pane_tty}']).trim();
+    const draw = (on) => {
+      const lines = fixture.lines.map((line) => {
+        const m = /^[ >] (\d)\. /.exec(line);
+        return m ? line.replace(/^[ >]/, Number(m[1]) === on + 1 ? '>' : ' ') : line;
+      });
+      // Straight to the pane's tty: the stand runs `cat`, whose echo would put
+      // every option on screen twice and turn this into a different menu.
+      writeFileSync(tty, `${lines.join('\n')}\n`);
+    };
+    try {
+      // Room for the fixture's own 51-column wrap: a narrower terminal would wrap
+      // it a second time at column zero, which is not how the agent draws it.
+      await page.setViewportSize({ width: 500, height: 780 });
+      await stand.attach('demo');
+      draw(0);
+      await page.waitForFunction(
+        () => document.querySelectorAll('#answers button:not(.esc)').length >= 2,
+        null, { timeout: 15000 });
+      await page.waitForFunction(
+        () => (document.querySelector('.xterm-rows')?.textContent || '').includes('↑/↓ Navigate'),
+        null, { timeout: 15000 });
+      await page.waitForTimeout(300);
+      assert.deepEqual(
+        await page.locator('#answers button:not(.esc) .label').allTextContents(),
+        fixture.expect.options.map((o) => `${o.key} · ${o.label}`),
+      );
+
+      await page.evaluate(() => { window.__sent.length = 0; });
+      await page.locator('#answers button:not(.esc)').nth(1).click();
+      await page.waitForFunction(() => window.__sent.join('') === '\x1b[B', null, { timeout: 5000 });
+      draw(1);
+      await page.waitForFunction(() => window.__sent.join('') === '\x1b[B\r', null, { timeout: 5000 });
+      assert.equal(await sent(), '\x1b[B\r');
+    } finally {
+      await page.setViewportSize({ width: 390, height: 780 });
+    }
+  });
+
   test('the pager stands clear of the row instead of sitting on it', async () => {
     // Both live inside #term — the pager so that it stays above the bars whatever
     // the bars are doing, the row so that drawing it takes no rows from the pane —

@@ -45,6 +45,22 @@ func TestLive(t *testing.T) {
 			"  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
 			"   ⬝⬝⬝■■■■■ esc interrupt       ↓ 1 shell · 51.2K (5%) · $0.03  ctrl+p commands",
 		}, true},
+		// Antigravity, captured off anabasis-meta@a6 on 2026-12-18: a braille
+		// spinner and an ASCII ellipsis, with the seconds absent on some frames.
+		{"Antigravity runs a command", []string{
+			"● Bash(SCRATCH=/home/dms/.ge...) (ctrl+o to expand)",
+			"⣟  Running command...",
+			"└ Tip: Use /diff to view uncommitted changes in your",
+		}, true},
+		{"Antigravity counts the command", []string{
+			"⣯  Running command... 1s",
+		}, true},
+		// Codex CLI 0.155.1, measured in a private tmux session on 2026-12-18.
+		{"Codex says how to interrupt the turn", []string{
+			"• Выполню sleep 15.",
+			"◦ Working (5s • esc to interrupt) · 1 background te…",
+			"› Ask Codex to do anything",
+		}, true},
 		{"a tool call in flight with no counter yet", []string{
 			"● Bash(make check)",
 			"  ⎿  Running… (esc to interrupt)",

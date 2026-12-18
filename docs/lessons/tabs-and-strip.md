@@ -123,6 +123,18 @@ sent a "finished" notice mid-thought:
   is a tab that stays purple rather than a notice saying the opposite of what is
   true.
 
+  **Antigravity draws another spinner and another ellipsis.** Its working line is
+  `⣟ Running command...`, with frames such as `⣯` and sometimes an elapsed `1s`
+  after the three ASCII dots (anabasis-meta@a6, 2026-12-18). Neither the star set
+  nor the Unicode ellipsis sees it, so a visibly running command had no state in
+  `/api/sessions` and a neutral tab. `liveBraille` reads braille plus either form
+  of ellipsis separately instead of allowing ASCII dots after every star: a
+  Markdown `*` bullet is ordinary prose, a braille animation frame is not. The
+  regression test failed on both captured frames before the rule. Codex CLI
+  0.155.1, measured in a private tmux session the same day, draws
+  `◦ Working (5s • esc to interrupt)`: the counter and interrupt readings above
+  already answer it, and its captured frame pins that down.
+
 - **The retry line**, which is the fourth and the only one that names words:
   `✻ API error · Retrying in 0s · attempt 1/10`. While the agent retries a
   request it draws this **where the counter goes**, and the counter itself is

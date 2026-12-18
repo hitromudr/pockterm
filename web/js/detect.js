@@ -306,7 +306,8 @@ const BULLET = /●/;
 // under its options, and it is a list of the keys it accepts — digits are not
 // among them, which is the whole reason it has to be read.
 // opencode 2.3: "↑↓ select  enter submit  esc dismiss".
-const NAVIGATION = /(enter to select|to navigate|↑↓ select|enter submit)/i;
+// Antigravity: "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command".
+const NAVIGATION = /(enter to select|to navigate|↑\/↓\s*navigate|↑↓ select|enter submit)/i;
 
 // How far below the last option to look for it. The line sits directly under the
 // menu, with at most a rule and a blank between.
@@ -358,6 +359,7 @@ function saysScope(rows, last) {
 // has its preview drawn beside it, which no tool output does. A boxed run with
 // none of the three is output, and silence is the cheap failure.
 function widget(rows, r) {
+  if (r.flat && !saysHow(rows, r.last)) return false;
   return r.chrome && (r.pointed || r.beside || saysHow(rows, r.last));
 }
 
@@ -460,7 +462,9 @@ function widen(rows, best) {
     let last = best.at[j];
     for (let k = best.at[j] + 1; k < stop; k++) {
       if (!rows[k].trim() || RULE.test(rows[k]) || NAVIGATION.test(rows[k])) break;
-      if (OPTION.test(rows[k]) || indentOf(rows[k]) <= indent) break;
+      if (OPTION.test(rows[k])) break;
+      const at = indentOf(rows[k]);
+      if (at < indent || (at === indent && !best.flat)) break;
       last = k;
     }
     const parts = [];
@@ -549,7 +553,7 @@ export function detectQuestion(lines) {
   const pcol = previewColumn(plain);
   const rows = pcol < 0 ? plain : plain.map((l) => cutAt(l, pcol));
   let best = null;
-  let run = null; // { start, last, indent, opts, pointers, bullet, at, glued, chrome, pointed, beside }
+  let run = null; // { start, last, indent, opts, pointers, bullet, at, glued, chrome, pointed, beside, flat }
 
   const close = () => {
     // The pointer standing on the submit row is chrome for the list above it, and
@@ -586,7 +590,7 @@ export function detectQuestion(lines) {
     // number is counted from the option before it rather than from the length
     // of the run, because a run no longer has to start at 1 — see below.
     if (run && Number(m[2]) === Number(run.opts[run.opts.length - 1].key) + 1
-        && continues(rows.slice(run.last + 1, i), run.indent, run.flush)) {
+        && continues(rows.slice(run.last + 1, i), run.indent, run.flush || run.flat)) {
       const o = option(m);
       run.opts.push(o);
       run.pointers.push(POINTER.test(m[1]));
@@ -622,6 +626,7 @@ export function detectQuestion(lines) {
     run = {
       start: i, last: i, indent: indentOf(rows[i]), chrome, pointed, beside,
       flush: first.checked !== undefined,
+      flat: m[1].includes('>'),
       opts: [first],
       pointers: [POINTER.test(m[1])],
       bullet: BULLET.test(m[1]),
@@ -633,9 +638,11 @@ export function detectQuestion(lines) {
   if (!best) return null;
   // A two-column menu is read back in full before anything else is asked of it:
   // its labels wrap, its pointer is not on the line its number is, and where the
-  // list ends is further down than the numbers say.
-  const tail = pcol < 0 ? best.last : widen(rows, best);
-  if (pcol < 0) describe(rows, best);
+  // list ends is further down than the numbers say. Antigravity's `>` list needs
+  // the same joining for continuations flush with the number: they are the rest
+  // of the label, not a description under it.
+  const tail = pcol < 0 && !best.flat ? best.last : widen(rows, best);
+  if (pcol < 0 && !best.flat) describe(rows, best);
 
   // Prompt: nearest non-empty line just above the first option.
   let prompt = '';
