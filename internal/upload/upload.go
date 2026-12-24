@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // MaxBytes caps a single upload. A phone screenshot is a few hundred kilobytes,
@@ -53,10 +54,22 @@ const MaxTotal = 10 << 30
 // up, and the file is only needed while the agent reads it.
 const Keep = 24 * time.Hour
 
-// maxName caps what is kept of the browser's own name for the file. The name
-// is a label — what makes the path unique is the random part CreateTemp
-// picks — and this path is typed into a pane 51 columns wide.
-const maxName = 48
+// filenameMax is the longest single path component Linux lets a file have, in
+// bytes (NAME_MAX; the store lives on ext4). The browser's own name for a
+// document is kept whole up to it: a document is found in the corpus by its
+// name, and a name cut to a stump is a different document to whoever reads it.
+// It was once capped at 48 characters for a 51-column pane, and two long
+// Russian names came back in December 2026 as meaningless ends of themselves.
+const filenameMax = 255
+
+// The pattern CreateTemp is handed is "paste-" + stamp + "-" + "*" + tail,
+// where "*" becomes a decimal uint32 (up to randomMax digits) and tail starts
+// with a dash. tailMax is what that leaves for the name itself.
+const (
+	stampLayout = "20060102-150405"
+	randomMax   = 10
+	tailMax     = filenameMax - (len("paste-") + len(stampLayout) + 1 + randomMax + 1)
+)
 
 // byType maps a sniffed content type to the extension an image gets. What is
 // not in it is not an image, which is a different question from whether it is
@@ -124,11 +137,12 @@ func (s Store) Save(r io.Reader, name string) (string, error) {
 	switch {
 	case isImage:
 		if stem := stemOf(safe); stem != "" {
-			tail = "-" + stem
+			tail = "-" + fitName(stem, tailMax-len(imageExt)) + imageExt
+		} else {
+			tail = imageExt
 		}
-		tail += imageExt
 	case safe != "":
-		tail = "-" + safe
+		tail = "-" + fitName(safe, tailMax)
 	default:
 		return "", fmt.Errorf("not an image and nothing named it (looks like %s)", kind)
 	}
@@ -138,7 +152,7 @@ func (s Store) Save(r io.Reader, name string) (string, error) {
 	}
 	// CreateTemp both picks a free name and creates the file 0600 — what is
 	// in it may be a screenshot of anything, or a document of anything.
-	f, err := os.CreateTemp(s.Dir, "paste-"+s.now().Format("20060102-150405")+"-*"+tail)
+	f, err := os.CreateTemp(s.Dir, "paste-"+s.now().Format(stampLayout)+"-*"+tail)
 	if err != nil {
 		return "", err
 	}
@@ -193,17 +207,81 @@ func safeName(name string) string {
 		}
 	}
 	// A leading dot would make it a hidden file, and `..` is gone with it.
-	out = []rune(strings.Trim(string(out), "-._"))
-	if len(out) <= maxName {
-		return string(out)
+	return strings.Trim(string(out), "-._")
+}
+
+// fitName keeps a filtered name whole when it fits in max bytes and cuts it
+// out of the middle when it does not — the filesystem's NAME_MAX is the only
+// reason to shorten one. The start and the end of a name say what it is, and
+// the extension is what tells an agent what it holds, so the extension stays
+// last and the middle is what goes.
+func fitName(name string, max int) string {
+	if len(name) <= max {
+		return name
 	}
-	// Cut out of the middle, not off the end: the extension is the half an
-	// agent reads.
-	ext := []rune(extOf(string(out)))
-	if keep := maxName - len(ext); keep > 0 {
-		return strings.TrimRight(string(out[:keep]), "-._") + string(ext)
+	ext := extOf(name)
+	if len(ext) >= max {
+		return cutMiddle(name, max)
 	}
-	return string(out[:maxName])
+	return cutMiddle(stemOf(name), max-len(ext)) + ext
+}
+
+// cutMiddle shortens s to at most max bytes by dropping its middle, keeping
+// the start and the end joined by a dash. Cuts land on rune boundaries; a
+// name in an alphabet of two-byte letters may come out a byte or two short of
+// max rather than split a letter.
+func cutMiddle(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	if max <= 0 {
+		return ""
+	}
+	// One byte for the dash that marks where the middle went.
+	budget := max - 1
+	head := prefixBytes(s, budget/2)
+	tail := suffixBytes(s, budget-len(head))
+	head = strings.TrimRight(head, "-._")
+	tail = strings.TrimLeft(tail, "-._")
+	switch {
+	case head == "" || tail == "":
+		return head + tail
+	case len(head)+1+len(tail) <= max:
+		return head + "-" + tail
+	default:
+		return head + tail
+	}
+}
+
+// prefixBytes is the longest prefix of s, cut on a rune boundary, of at most
+// max bytes.
+func prefixBytes(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		n := utf8.RuneLen(r)
+		if b.Len()+n > max {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// suffixBytes is the longest suffix of s, cut on a rune boundary, of at most
+// max bytes.
+func suffixBytes(s string, max int) string {
+	runes := []rune(s)
+	n := 0
+	i := len(runes)
+	for i > 0 {
+		w := utf8.RuneLen(runes[i-1])
+		if n+w > max {
+			break
+		}
+		n += w
+		i--
+	}
+	return string(runes[i:])
 }
 
 // extOf answers the trailing extension, "" when there is nothing that looks

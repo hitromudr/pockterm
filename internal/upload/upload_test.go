@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // A one-pixel PNG: enough bytes for the sniffer to recognise the format.
@@ -154,19 +155,94 @@ func TestSaveFiltersTheNameItIsGiven(t *testing.T) {
 	}
 }
 
-// Long names are cut out of the middle: the extension is the half an agent
-// reads, and the random part is what makes the path unique anyway.
-func TestSaveCutsALongNameButKeepsItsExtension(t *testing.T) {
+// The browser's own name is kept whole: the owner's documents are found in
+// the corpus by their names, and a name cut to 43 characters is a different
+// document to whoever reads it. Both names here arrived cut on 2026-12-24
+// (reported by the owner through Vita).
+func TestSaveKeepsALongDocumentNameWhole(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	cases := []struct{ name, want string }{
+		{
+			"Статистика по онкологии свежая и обновлённая.docx",
+			"-Статистика-по-онкологии-свежая-и-обновлённая.docx",
+		},
+		{
+			"Артин радиация текстология биология мифология.docx",
+			"-Артин-радиация-текстология-биология-мифология.docx",
+		},
+	}
+	for _, c := range cases {
+		path, err := s.Save(strings.NewReader("text of the document\n"), c.name)
+		if err != nil {
+			t.Fatalf("%q: %v", c.name, err)
+		}
+		if base := filepath.Base(path); !strings.HasSuffix(base, c.want) {
+			t.Errorf("%q became %q, want it to end in %q", c.name, base, c.want)
+		}
+	}
+}
+
+// Only the filesystem's own NAME_MAX may shorten a name, and then the middle
+// goes rather than the end: the extension stays last, and the start and the
+// end of the name both survive.
+func TestSaveCutsALongNameOutOfTheMiddleWithinNameMax(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	path, err := s.Save(strings.NewReader("text of the note\n"), strings.Repeat("very-long-name-", 20)+".md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(path, ".md") {
-		t.Errorf("got %q, want the extension kept", path)
+	base := filepath.Base(path)
+	if len(base) > filenameMax {
+		t.Errorf("%q is %d bytes, over NAME_MAX %d", base, len(base), filenameMax)
 	}
-	if got := len([]rune(filepath.Base(path))); got > 120 {
-		t.Errorf("the name came out %d runes long: %q", got, filepath.Base(path))
+	if !strings.HasSuffix(base, ".md") {
+		t.Errorf("got %q, want the extension kept", base)
+	}
+	if !strings.Contains(base, "very-long-name-very-long-name-") {
+		t.Errorf("the start of the name is gone: %q", base)
+	}
+	if !strings.HasSuffix(base, "-very-long-name-.md") && !strings.HasSuffix(base, "very-long-name-.md") {
+		t.Errorf("the end of the name is gone: %q", base)
+	}
+}
+
+// A cut on a byte bound must not split a letter: the name arrives in UTF-8,
+// two bytes per Russian letter, and Save is handed it by a browser.
+func TestSaveCutsALongCyrillicNameOnRuneBoundaries(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	path, err := s.Save(strings.NewReader("text of the note\n"), strings.Repeat("длинное-имя-", 40)+".md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Base(path)
+	if len(base) > filenameMax {
+		t.Errorf("%q is %d bytes, over NAME_MAX %d", base, len(base), filenameMax)
+	}
+	if !utf8.ValidString(base) {
+		t.Errorf("the cut split a letter: %q", base)
+	}
+	if !strings.HasSuffix(base, ".md") {
+		t.Errorf("got %q, want the extension kept", base)
+	}
+}
+
+// An image's stem gets the same bound, with room left for the extension the
+// bytes earn rather than the one the browser claimed.
+func TestSaveKeepsALongImageNameWithinNameMax(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	path, err := s.Save(bytes.NewReader(pngBytes), strings.Repeat("длинное-имя-", 40)+".jpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Base(path)
+	if len(base) > filenameMax {
+		t.Errorf("%q is %d bytes, over NAME_MAX %d", base, len(base), filenameMax)
+	}
+	if !strings.HasSuffix(base, ".png") {
+		t.Errorf("got %q, want the sniffed .png last", base)
+	}
+	if !utf8.ValidString(base) {
+		t.Errorf("the cut split a letter: %q", base)
 	}
 }
 

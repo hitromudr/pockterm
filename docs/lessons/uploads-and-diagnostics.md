@@ -100,11 +100,24 @@ two clauses:
 
 **The name is filtered, never refused.** It becomes a path and is then typed into a pane, so
 `safeName` replaces what could be a directory, an option or a second word — separators, a
-space, a quote, a glyph a shell would read — and cuts a long one out of the middle, keeping
-the extension because that is the half an agent reads. What it does **not** touch is the
+space, a quote, a glyph a shell would read. What it does **not** touch is the
 alphabet: `заметки по стенду.md` comes back as `заметки-по-стенду.md`, this program having no
 business transliterating the owner's own names, and what makes a path hazardous being
 punctuation. A name left with nothing in it is no name, and then the image rule stands alone.
+
+**The whole name is kept, up to the filesystem's own limit.** A document is found in the
+corpus by its name, and a cut one is a different document to whoever reads it. For a while
+`safeName` capped a name at 48 characters (the pane it is typed into is 51 columns wide),
+which left 43 before the extension: on 2026-12-24 two long Russian names arrived as
+`…-Статистика_по_онкологии_свежая_и_обновлённы.docx` and
+`…-Артин_радиация_текстология_биология_мифолог.docx`, and the corpus got truncated names.
+Now the bound is `NAME_MAX` (255 bytes on ext4) minus the `paste-<stamp>-<random>-` prefix
+(`tailMax` in `internal/upload/upload.go`), and `fitName` keeps the name whole when it fits.
+Only a name that would not fit on the disk is cut, and then **out of the middle**: the start
+and the end of the name and the extension all survive, joined by a dash, cut on rune
+boundaries so a two-byte Russian letter is never split. The two names above now save whole;
+`TestSaveKeepsALongDocumentNameWhole` holds that, and
+`TestSaveCutsALongNameOutOfTheMiddleWithinNameMax` is the case that still has to be cut.
 
 The store's other bounds are unchanged and now cover more: 0600 (a document holds whatever a
 screenshot holds), `MaxBytes` with the proxy's own limit just above it (see the Diagnostics
