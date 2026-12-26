@@ -205,14 +205,15 @@ func worktreeMain(root, home, dir string) string {
 				gd = filepath.Join(cur, gd)
 			}
 			gd = filepath.Clean(gd)
-			// A .git file naming a path that is no longer there is a
-			// leftover of a removed worktree: it names no live repository.
-			if st, err := os.Stat(gd); err != nil || !st.IsDir() {
-				return ""
-			}
 			wt := filepath.Dir(gd)
 			common := filepath.Dir(wt)
 			if filepath.Base(wt) == "worktrees" && filepath.Base(common) == ".git" {
+				// The repository itself must still exist: a removed worktree
+				// record leaves a live repository, but a .git file whose
+				// repository is gone names no live worktree.
+				if st, err := os.Stat(common); err != nil || !st.IsDir() {
+					return ""
+				}
 				return filepath.Dir(common)
 			}
 			return ""

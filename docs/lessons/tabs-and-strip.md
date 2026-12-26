@@ -737,10 +737,12 @@ the bottom, down from one at the top — where a row switches.
      pane **strictly inside** the projects root answers by its directory alone —
      the `.git` file of a worktree (`worktreeMain`), else the siblings of a removed
      worktree in a `<x>-wt` folder (`siblingsMain`), else nothing and the page
-     takes `dir`. A worktree whose `.git` file names a path that is gone is no
-     live worktree, and such a sibling is not counted among the folder's
-     repositories (2026-12-26: leftovers of a test stood beside `ana-wt` and
-     every landed tab fell out of its project's group).
+     takes `dir`. A worktree whose `.git` file names a repository that is gone
+     (its `<repo>/.git` is missing) is no live worktree, and such a sibling is
+     not counted among the folder's repositories; a removed worktree record
+     under a live repository keeps naming it (2026-12-26: leftovers of a test
+     stood beside `ana-wt` and every landed tab fell out of its project's
+     group).
   3. A pane in no project — `$HOME`, outside the root, **or the root itself** — tries
      in turn, taking the first that lies inside the root: where the pane was
      started (`pane_start_path`, a relay from a deleted worktree lands in `$HOME`),
