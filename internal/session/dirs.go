@@ -208,6 +208,12 @@ func worktreeMain(root, home, dir string) string {
 			wt := filepath.Dir(gd)
 			common := filepath.Dir(wt)
 			if filepath.Base(wt) == "worktrees" && filepath.Base(common) == ".git" {
+				// The repository itself must still exist: a removed worktree
+				// record leaves a live repository, but a .git file whose
+				// repository is gone names no live worktree.
+				if st, err := os.Stat(common); err != nil || !st.IsDir() {
+					return ""
+				}
 				return filepath.Dir(common)
 			}
 			return ""
@@ -227,7 +233,8 @@ func worktreeMain(root, home, dir string) string {
 // the project's group (`ana-wt/gate-window-reaches-tab-node` on a6,
 // 2026-11-30). Only inside a `<x>-wt` folder at the top of root, which holds
 // one repository's worktrees by convention, and only when every sibling that
-// is still a worktree names the same repository — otherwise "".
+// is still a worktree names the same repository — otherwise "". A sibling
+// whose .git points to a repository that no longer exists is not counted.
 func siblingsMain(root, home, dir string) string {
 	if root == "" {
 		return ""
@@ -239,6 +246,11 @@ func siblingsMain(root, home, dir string) string {
 	}
 	parts := strings.Split(rel, string(filepath.Separator))
 	if len(parts) < 2 || !strings.HasSuffix(parts[0], "-wt") {
+		return ""
+	}
+	// A folder that still carries a .git entry (even one pointing at a
+	// repository that is gone) is not a worktree removed without its .git.
+	if _, err := os.Lstat(filepath.Join(cleanRoot, parts[0], parts[1], ".git")); err == nil {
 		return ""
 	}
 	box := filepath.Join(cleanRoot, parts[0])

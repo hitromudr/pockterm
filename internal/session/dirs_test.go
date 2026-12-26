@@ -288,6 +288,10 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 		filepath.Join(root, "plain"),
 		// A worktree removed under its pane: the folder stays, its .git is gone.
 		filepath.Join(root, "ana-wt", "landed", "crates"),
+		// A sibling whose .git names a repository that no longer exists.
+		filepath.Join(root, "ana-wt", "vanished"),
+		// A worktree whose record is gone while its repository is alive.
+		filepath.Join(root, "ana-wt", "half"),
 		// A -wt folder whose worktrees name two repositories says nothing.
 		filepath.Join(root, "mix-wt", "a"),
 		filepath.Join(root, "mix-wt", "b"),
@@ -313,6 +317,24 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	// This sibling's repository (root/gone) does not exist; it must not be
+	// counted as another repository beside anabasis' worktrees.
+	if err := os.WriteFile(
+		filepath.Join(root, "ana-wt", "vanished", ".git"),
+		[]byte("gitdir: ../../gone/.git/worktrees/vanished\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+	// The worktree record .../worktrees/half is gone, but anabasis itself is
+	// alive: the .git file still names a live repository.
+	if err := os.WriteFile(
+		filepath.Join(root, "ana-wt", "half", ".git"),
+		[]byte("gitdir: ../../anabasis/.git/worktrees/half\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
 
 	for name, gd := range map[string]string{
 		"a": "gitdir: ../../anabasis/.git/worktrees/belt\n",
@@ -332,6 +354,10 @@ func TestWorktreeProjectFindsTheMainRepository(t *testing.T) {
 		{filepath.Join(root, "yarr-any-order", "src"), "yarr"},
 		{filepath.Join(root, "ana-wt", "belt"), "anabasis"},
 		{filepath.Join(root, "ana-wt", "belt", "crates"), "anabasis"},
+		// A worktree whose repository is gone belongs to no project.
+		{filepath.Join(root, "ana-wt", "vanished"), ""},
+		// The repository is alive even though the worktree record is gone.
+		{filepath.Join(root, "ana-wt", "half"), "anabasis"},
 		// The main checkout's .git is a directory: Dir already names the project.
 		{filepath.Join(root, "yarr"), ""},
 		{filepath.Join(root, "plain"), ""},
